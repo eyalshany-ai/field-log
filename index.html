@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A699A">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="יומן שטח">
+<title>יומן שטח · רשות ניקוז ונחלים כרמל</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.11.0/proj4.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--blue:#0A699A;--blue-d:#07527a;--green:#83BD4C;--ink:#1d2a33;--mut:#5f6f7a;--line:#d9e3ea;--bg:#f2f6f9;--red:#c0392b;--amber:#d68910;--card:#fff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Assistant,Arial,sans-serif;font-size:17px}
+button,input,select,textarea{font-family:inherit;font-size:inherit}
+header.top{position:sticky;top:0;z-index:1000;background:#fff;border-bottom:3px solid var(--blue);display:flex;align-items:center;gap:10px;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top))}
+header.top .lg{height:40px;width:auto}
+header.top h1{font-size:19px;margin:0;color:var(--blue);font-weight:800;flex:1;line-height:1.1}
+header.top h1 small{display:block;font-size:12.5px;color:var(--mut);font-weight:600}
+.iconbtn{border:0;background:var(--bg);border-radius:12px;width:42px;height:42px;font-size:20px;display:grid;place-items:center;cursor:pointer;position:relative}
+.badge{position:absolute;top:-4px;left:-4px;background:var(--red);color:#fff;border-radius:10px;font-size:12px;padding:0 6px;font-weight:700}
+main{max-width:760px;margin:0 auto;padding:12px 12px 120px}
+.card{background:var(--card);border-radius:16px;box-shadow:0 1px 3px rgba(10,40,60,.08);padding:14px;margin-bottom:12px}
+.card h2{margin:0 0 10px;font-size:18px;display:flex;align-items:center;gap:8px}
+.card h2 .n{background:var(--blue);color:#fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font-size:14px;flex:none}
+.card h2 .req{color:var(--red);font-size:13px;font-weight:600;margin-inline-start:auto}
+.card h2 .ok{color:var(--green);font-size:20px;margin-inline-start:auto}
+.types{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.tbtn{border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px 4px;font-weight:700;font-size:16px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ink)}
+.tbtn .e{font-size:28px}
+.tbtn.on{border-color:var(--blue);background:#e8f3f9;color:var(--blue)}
+.tbtn[data-t=hazard].on{border-color:var(--red);background:#fdecea;color:var(--red)}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:999px;padding:7px 13px;cursor:pointer;font-size:15.5px;color:var(--ink)}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.sub-lbl{font-size:14px;color:var(--mut);font-weight:700;margin:12px 0 0}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:3px;gap:3px}
+.seg button{flex:1;border:0;background:transparent;padding:9px 4px;border-radius:10px;font-weight:700;cursor:pointer;color:var(--mut)}
+.seg button.on{background:#fff;color:var(--blue);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+#map{height:330px;border-radius:12px;margin-top:10px;border:1px solid var(--line);z-index:1}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.btn{border:0;border-radius:12px;padding:11px 14px;font-weight:700;cursor:pointer;background:var(--bg);color:var(--ink);display:inline-flex;align-items:center;gap:6px;justify-content:center}
+.btn.pri{background:var(--blue);color:#fff}
+.btn.grn{background:var(--green);color:#fff}
+.btn.red{background:var(--red);color:#fff}
+.btn.wide{flex:1}
+.btn:disabled{opacity:.45}
+.btn.rec{background:var(--red);color:#fff;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.7}}
+.locinfo{margin-top:10px;background:var(--bg);border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.55}
+.locinfo b{color:var(--blue)}
+.locinfo .gps{font-size:13.5px;color:var(--mut)}
+.mut{color:var(--mut);font-size:14px}
+.field{display:block;margin-top:10px}
+.field>span{display:block;font-size:14px;font-weight:700;color:var(--mut);margin-bottom:4px}
+input[type=text],input[type=url],input[type=email],input[type=datetime-local],select,textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical;line-height:1.5}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--blue)}
+.photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:10px}
+.ph{position:relative;border-radius:12px;overflow:hidden;background:var(--bg);border:1px solid var(--line)}
+.ph img{width:100%;height:120px;object-fit:cover;display:block}
+.ph input{border:0;border-top:1px solid var(--line);border-radius:0;font-size:14px;padding:6px 8px}
+.ph .x{position:absolute;top:5px;left:5px;background:rgba(0,0,0,.6);color:#fff;border:0;border-radius:50%;width:30px;height:30px;font-size:16px;cursor:pointer}
+.ph .num{position:absolute;top:5px;right:5px;background:var(--blue);color:#fff;border-radius:8px;padding:0 7px;font-size:13px;font-weight:700}
+.tpl{display:flex;gap:10px;align-items:flex-start;border:1.5px solid var(--line);border-radius:12px;padding:10px;margin-top:8px;cursor:pointer;line-height:1.45;background:#fff}
+.tpl.on{border-color:var(--blue);background:#eef6fb}
+.tpl .cb{flex:none;width:22px;height:22px;border-radius:6px;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;color:#fff;margin-top:1px}
+.tpl.on .cb{background:var(--blue);border-color:var(--blue)}
+.linkbtn{background:none;border:0;color:var(--blue);font-weight:700;cursor:pointer;padding:4px 0;font-size:14.5px}
+.bar{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);padding:10px 12px;padding-bottom:max(10px,env(safe-area-inset-bottom));z-index:1000;display:flex;gap:8px;justify-content:center}
+.bar .inner{max-width:760px;width:100%;display:flex;gap:8px}
+.bar .btn{padding:14px;font-size:17px}
+.missing{font-size:13.5px;color:var(--red);text-align:center;margin-top:4px}
+.modal{position:fixed;inset:0;background:rgba(10,30,45,.55);z-index:3000;display:none;align-items:flex-end;justify-content:center}
+.modal.open{display:flex}
+.sheet{background:#fff;width:100%;max-width:760px;max-height:92vh;overflow:auto;border-radius:20px 20px 0 0;padding:16px 16px max(16px,env(safe-area-inset-bottom))}
+.sheet h3{margin:0 0 8px;color:var(--blue);font-size:20px}
+.prev{width:100%;border:1px solid var(--line);border-radius:10px;margin:10px 0;display:block}
+.prevpages{max-height:52vh;overflow:auto;background:var(--bg);padding:8px;border-radius:12px}
+.toast{position:fixed;bottom:96px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;z-index:4000;font-size:15px;display:none;max-width:90vw;text-align:center}
+.status{padding:10px 12px;border-radius:12px;margin:8px 0;font-size:15px}
+.status.ok{background:#eaf5e0;color:#3d6b18}
+.status.err{background:#fdecea;color:var(--red)}
+.status.info{background:#e8f3f9;color:var(--blue-d)}
+.spinner{display:inline-block;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.leaflet-container{font-family:Assistant,Arial,sans-serif}
+.vtx{background:#fff;border:3px solid #e8a400;border-radius:50%}
+/* ---------- report pages (offscreen) ---------- */
+#rpt{position:fixed;left:-20000px;top:0;direction:rtl}
+.page{width:794px;height:1123px;background:#fff;position:relative;overflow:hidden;font-family:Assistant,Arial,sans-serif;color:#1d2a33}
+.page .phd{position:absolute;top:34px;left:0;right:0;text-align:center}
+.page .phd svg{height:72px;width:auto}
+.page .pct{position:absolute;top:128px;bottom:84px;left:62px;right:62px;overflow:hidden}
+.page .pft{position:absolute;bottom:30px;left:62px;right:62px;text-align:center;font-size:11.5px;color:#0A699A}
+.page .pft .rule{height:2px;background:#0A699A;margin-bottom:7px}
+.page .pft .pn{position:absolute;left:0;bottom:0;color:#7a8a95}
+.r-title{text-align:center;margin:0 0 4px;font-size:24px;font-weight:800;color:#0A699A}
+.r-sub{text-align:center;font-size:14px;color:#5f6f7a;margin-bottom:12px}
+.r-tag{display:inline-block;padding:1px 10px;border-radius:20px;color:#fff;font-weight:700;font-size:13px;margin-inline-start:6px}
+table.r-info{width:100%;border-collapse:collapse;font-size:13.5px;margin-bottom:12px}
+table.r-info td{border:1px solid #d9e3ea;padding:5px 8px;vertical-align:top;line-height:1.35}
+table.r-info td.k{background:#eef5f9;font-weight:700;color:#0A699A;width:118px;white-space:nowrap}
+.r-map{width:100%;border:1px solid #c9d6de;border-radius:6px;display:block}
+.r-cap{font-size:11.5px;color:#7a8a95;margin:3px 0 12px}
+.r-h{font-size:16px;font-weight:800;color:#0A699A;border-bottom:2px solid #83BD4C;padding-bottom:3px;margin:12px 0 6px}
+.r-p{font-size:14.5px;line-height:1.6;margin:0 0 6px;white-space:pre-wrap}
+.r-photos{display:flex;gap:14px;margin-bottom:12px}
+.r-photo{flex:1;min-width:0}
+.r-photo .im{height:236px;background:#f2f6f9;border:1px solid #d9e3ea;border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.r-photo img{max-width:100%;max-height:100%;display:block}
+.r-photo .c{font-size:12.5px;color:#3f4f5a;margin-top:4px;line-height:1.35}
+.r-sign{margin-top:18px;font-size:14px}
+</style>
+</head>
+<body>
+<header class="top">
+  <span id="hdrLogo"></span>
+  <h1>יומן שטח<small>תיעוד עבודות · ניטור · מפגעים</small></h1>
+  <button class="iconbtn" id="btnOutbox" title="דוחות שממתינים לשליחה" style="display:none">📤<span class="badge" id="outboxN">0</span></button>
+  <button class="iconbtn" id="btnSettings" title="הגדרות">⚙️</button>
+</header>
+
+<main>
+  <!-- 1. activity -->
+  <section class="card" id="secType">
+    <h2><span class="n">1</span>סוג הפעילות<span class="req" id="reqType">חובה</span></h2>
+    <div class="types">
+      <button class="tbtn" data-t="work"><span class="e">🛠️</span>עבודה</button>
+      <button class="tbtn" data-t="monitor"><span class="e">🔍</span>ניטור</button>
+      <button class="tbtn" data-t="hazard"><span class="e">⚠️</span>מפגע</button>
+    </div>
+    <div id="subWrap" style="display:none">
+      <div class="sub-lbl" id="subLbl">נושא</div>
+      <div class="chips" id="subChips"></div>
+    </div>
+  </section>
+
+  <!-- 2. location -->
+  <section class="card" id="secLoc">
+    <h2><span class="n">2</span>מיקום<span class="req" id="reqLoc">חובה</span></h2>
+    <div class="seg" id="geomSeg">
+      <button data-g="point" class="on">📍 נקודה</button>
+      <button data-g="line">〰️ קו</button>
+      <button data-g="polygon">⬠ פוליגון</button>
+    </div>
+    <div id="map"></div>
+    <div class="row" id="locBtns"></div>
+    <div class="mut" id="locHint" style="margin-top:6px"></div>
+    <div class="locinfo" id="locInfo">טרם נקבע מיקום.</div>
+    <label class="field"><span>נחל</span>
+      <select id="selStream"></select>
+    </label>
+  </section>
+
+  <!-- 3. photos -->
+  <section class="card" id="secPh">
+    <h2><span class="n">3</span>תמונות<span class="req" id="reqPh">חובה</span></h2>
+    <div class="row">
+      <button class="btn pri wide" id="btnCam">📷 צלם</button>
+      <button class="btn wide" id="btnGal">🖼️ מהגלריה</button>
+    </div>
+    <input type="file" id="inCam" accept="image/*" capture="environment" hidden>
+    <input type="file" id="inGal" accept="image/*" multiple hidden>
+    <div class="photos" id="photos"></div>
+  </section>
+
+  <!-- 4. auto text -->
+  <section class="card" id="secAuto">
+    <h2><span class="n">4</span>תיאור (מלל מוצע)<span class="req" id="reqAuto">חובה</span></h2>
+    <div class="mut" id="autoEmpty">בחר סוג פעילות ונושא כדי לקבל הצעות לנוסח.</div>
+    <div id="tplList"></div>
+    <div id="extras"></div>
+    <label class="field" id="autoWrap" style="display:none"><span>הנוסח שייכנס לדו"ח (ניתן לערוך)</span>
+      <textarea id="autoText"></textarea>
+    </label>
+    <button class="linkbtn" id="btnResetAuto" style="display:none">↺ בנה מחדש מהבחירות</button>
+  </section>
+
+  <!-- 5. free text -->
+  <section class="card" id="secFree">
+    <h2><span class="n">5</span>הערות המדווח<span class="mut" style="margin-inline-start:auto;font-weight:600">רשות</span></h2>
+    <textarea id="freeText" placeholder="כתוב כאן, או לחץ על המיקרופון ודבר"></textarea>
+    <div class="row">
+      <button class="btn" id="btnMic">🎤 הקלטה ותמלול</button>
+      <span class="mut" id="micStatus" style="align-self:center"></span>
+    </div>
+  </section>
+
+  <!-- 6. details -->
+  <section class="card" id="secDet">
+    <h2><span class="n">6</span>פרטי הדיווח</h2>
+    <label class="field"><span>שם המדווח</span><input type="text" id="reporter" placeholder="שם מלא"></label>
+    <label class="field"><span>תאריך ושעת הביקור</span><input type="datetime-local" id="when"></label>
+    <label class="field"><span>פרויקט / קבלן (רשות)</span><input type="text" id="project" placeholder="למשל: נחל דליה – תחזוקה שוטפת"></label>
+    <div class="row"><button class="btn red" id="btnNew">🗑️ נקה והתחל דיווח חדש</button></div>
+  </section>
+</main>
+
+<div class="bar"><div class="inner">
+  <button class="btn grn wide" id="btnMake">📄 הפק דו"ח</button>
+</div></div>
+
+<!-- report modal -->
+<div class="modal" id="mdReport"><div class="sheet">
+  <h3>הדו"ח מוכן</h3>
+  <div id="rptStatus"></div>
+  <div class="prevpages" id="prevPages"></div>
+  <div class="row">
+    <button class="btn pri wide" id="btnSend">✉️ שלח ותייק</button>
+  </div>
+  <div class="row">
+    <button class="btn wide" id="btnShare">📲 שתף / הורד PDF</button>
+    <button class="btn wide" id="btnMail">📧 פתח מייל</button>
+  </div>
+  <div class="row">
+    <button class="btn wide" id="btnClose">חזרה לעריכה</button>
+    <button class="btn red wide" id="btnDoneNew">דיווח חדש</button>
+  </div>
+</div></div>
+
+<!-- settings modal -->
+<div class="modal" id="mdSettings"><div class="sheet">
+  <h3>הגדרות</h3>
+  <label class="field"><span>שם המדווח (ברירת מחדל)</span><input type="text" id="setName"></label>
+  <label class="field"><span>נמענים (מופרדים בפסיק)</span><input type="text" id="setTo" dir="ltr"></label>
+  <label class="field"><span>כתובת זרימת Power Automate (שליחה ותיוק)</span><input type="url" id="setHook" dir="ltr" placeholder="https://…"></label>
+  <div class="mut">הזרימה מקבלת את הדו"ח, שולחת אותו לנמענים ושומרת אותו בתיקייה <b>הנדסה › תחזוקה › פיקוח › דוחות ומעקב</b>. בלי כתובת — הדו"ח נשמר במכשיר ונשלח דרך תפריט השיתוף.</div>
+  <div class="row"><button class="btn" id="btnTestHook">בדיקת חיבור</button><span id="hookTest" class="mut" style="align-self:center"></span></div>
+  <div class="row"><button class="btn pri wide" id="btnSaveSet">שמור</button><button class="btn wide" id="btnCloseSet">ביטול</button></div>
+</div></div>
+
+<!-- outbox modal -->
+<div class="modal" id="mdOutbox"><div class="sheet">
+  <h3>דוחות שממתינים לשליחה</h3>
+  <div id="outboxList"></div>
+  <div class="row"><button class="btn pri wide" id="btnRetry">שלח שוב את כולם</button><button class="btn wide" id="btnCloseOut">סגור</button></div>
+</div></div>
+
+<div class="toast" id="toast"></div>
+<div id="rpt"></div>
+
+<script>
+/* ================= constants ================= */
+const LOGO_SVG = `<svg viewBox="0 0 132.93 73.3" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><path d="M85.3 28.26C75.39 67.63 43.67 65.62 43.67 65.62 35.24 65.38 29.7 62.8 27.28 61.38 25.83 60.53 24.07 60.35 22.5 60.96 21.12 61.5 20.51 62.42 20.29 63.35 19.92 64.9 20.66 66.49 22.01 67.32 29.47 71.91 36.89 73.35 43.34 73.3 54.63 73.22 65.32 68.33 73.07 60.12 87.55 44.79 85.99 28.05 85.99 28.05 85.71 26.52 85.3 28.26 85.3 28.26Z" fill="#0A699A"/><path d="M70.06 49.07C77.62 9.19 109.41 9.31 109.41 9.31 117.84 9.05 123.52 11.3 126.02 12.57 127.52 13.33 129.29 13.41 130.81 12.71 132.16 12.09 132.71 11.14 132.88 10.19 133.15 8.62 132.33 7.08 130.93 6.33 123.21 2.19 115.71 1.2 109.29 1.62 98.03 2.37 87.65 7.89 80.39 16.54 66.84 32.7 69.39 49.32 69.39 49.32 69.77 50.83 70.07 49.07 70.07 49.07Z" fill="#83BD4C"/><g><circle cx="56.87" cy="45.4" r="0.98" fill="#83BD4C"/><g><path d="M13.3 37.92 11.85 47.74C11.51 50.03 10.78 51.76 9.67 52.94 8.4 54.31 6.5 55.09 3.96 55.28 3.69 55.3 3.54 55.18 3.5 54.93L3.34 54.01C3.28 53.75 3.36 53.62 3.6 53.6 5.52 53.42 6.93 52.77 7.81 51.64 8.45 50.83 8.86 49.68 9.05 48.18L10.39 38.21C10.41 38 10.33 37.89 10.13 37.89L0.78 37.89C0.57 37.89 0.46 37.76 0.46 37.49L0 30.17C0 30.02 0.05 29.91 0.14 29.84 0.23 29.77 0.4 29.73 0.62 29.73L2.31 29.76C2.58 29.76 2.72 29.93 2.74 30.27L3 35.96 11.69 35.96C12.78 35.96 13.33 36.45 13.33 37.43 13.33 37.58 13.32 37.74 13.3 37.92Z" fill="#0A699A"/><path d="M33.15 48.04C33.17 48.36 33.18 48.68 33.18 49.01 33.18 50.97 32.66 52.52 31.63 53.68 30.5 54.9 28.88 55.51 26.77 55.51 25.5 55.51 24.5 55.34 23.74 55.02 23.52 54.94 23.45 54.76 23.53 54.49L23.86 53.37C23.92 53.16 24.12 53.1 24.45 53.21 25.16 53.48 25.85 53.61 26.51 53.61 27.88 53.61 28.91 53.15 29.6 52.24 30.24 51.37 30.5 50.23 30.38 48.81L29.74 41.03C29.54 38.68 28.44 37.51 26.44 37.51 24.7 37.51 23.21 38.34 21.99 40L20.09 54.62C20.05 54.95 19.86 55.11 19.52 55.11L17.72 55.11C17.45 55.11 17.34 54.91 17.39 54.52L18.97 41.43C18.99 41.21 19 41 19 40.81 19 39.42 18.32 38.23 16.98 37.25 16.63 36.98 16.53 36.76 16.68 36.56L17.33 35.78C17.51 35.56 17.68 35.47 17.82 35.51 19.3 36.07 20.47 37.01 21.34 38.32 23.04 36.47 24.89 35.55 26.89 35.55 30.33 35.55 32.21 37.3 32.52 40.81L33.14 48.03Z" fill="#0A699A"/><path d="M48.79 54.5C48.79 54.91 48.6 55.12 48.23 55.12L46.59 55.12C46.2 55.12 46 54.92 46 54.53L46 42.25C46 39.18 44.5 37.64 41.5 37.64 39.93 37.64 38.58 38 37.45 38.72 37.23 38.85 37.06 38.82 36.96 38.62L36.34 37.5C36.21 37.29 36.24 37.11 36.44 36.97 38.06 36.08 40.02 35.63 42.32 35.63 44.32 35.63 45.9 36.19 47.06 37.3 48.22 38.41 48.8 40.01 48.8 42.11L48.8 54.48Z" fill="#0A699A"/><path d="M65.04 45.46C65.04 48.31 64.38 50.65 63.05 52.48 61.66 54.41 59.77 55.38 57.37 55.38 55.25 55.38 53.59 54.93 52.38 54.04 52.11 53.85 52.08 53.61 52.27 53.32L52.76 52.57C52.91 52.31 53.13 52.28 53.41 52.47 54.28 53.13 55.35 53.46 56.61 53.46 58.42 53.46 59.8 52.72 60.76 51.23 61.67 49.84 62.13 47.9 62.13 45.43 62.13 42.96 61.66 41.01 60.71 39.64 59.76 38.27 58.39 37.58 56.58 37.58 55.25 37.58 54.18 37.91 53.38 38.57 53.15 38.76 52.95 38.74 52.79 38.51L52.2 37.65C52.05 37.44 52.12 37.22 52.41 37 53.49 36.09 55.15 35.63 57.37 35.63 59.74 35.63 61.61 36.51 62.98 38.26 64.35 40.01 65.04 42.42 65.04 45.47Z" fill="#0A699A"/></g></g><g><path d="M7.69 25.99C7.69 26.2 7.63 26.3 7.52 26.3L0.53 26.3C0.39 26.3 0.33 26.21 0.34 26.04L0.68 18.12 0.31 17.63C0.18 17.46 0.18 17.34 0.31 17.27 1.12 16.84 2.37 16.62 4.05 16.62 6.29 16.62 7.44 17.75 7.5 20.02L7.69 25.99ZM6.37 25.34 6.14 20.17C6.1 19.25 5.89 18.58 5.51 18.16 5.13 17.74 4.54 17.53 3.73 17.53 3.09 17.53 2.52 17.6 2.01 17.74L1.7 25.34 6.37 25.34Z" fill="#0A699A"/><path d="M11.19 21.31C11.19 21.49 11.1 21.63 10.91 21.71L10.07 22.09C9.9 22.17 9.81 22.12 9.81 21.94L9.81 17.11C9.81 16.89 9.91 16.79 10.1 16.79L10.92 16.79C11.09 16.79 11.18 16.89 11.18 17.1L11.18 21.31Z" fill="#0A699A"/><path d="M19.49 17.76 18.77 22.64C18.6 23.77 18.24 24.64 17.69 25.22 17.06 25.9 16.12 26.29 14.86 26.38 14.73 26.39 14.65 26.33 14.63 26.21L14.55 25.75C14.52 25.62 14.56 25.55 14.68 25.54 15.64 25.45 16.33 25.13 16.77 24.57 17.09 24.17 17.29 23.6 17.39 22.85L18.06 17.9C18.07 17.79 18.03 17.74 17.93 17.74L13.29 17.74C13.18 17.74 13.13 17.67 13.13 17.54L12.9 13.91C12.9 13.84 12.92 13.78 12.97 13.74 13.02 13.7 13.1 13.68 13.21 13.68L14.05 13.7C14.18 13.7 14.25 13.78 14.26 13.95L14.39 16.78 18.7 16.78C19.24 16.78 19.52 17.02 19.52 17.51 19.52 17.58 19.52 17.67 19.5 17.76Z" fill="#0A699A"/><path d="M28.98 25.99C29 26.2 28.94 26.3 28.81 26.3L27.95 26.3C27.77 26.3 27.68 26.21 27.66 26.02L27.38 19.89C27.3 18.31 26.44 17.52 24.8 17.52 24.28 17.52 23.82 17.62 23.41 17.83L22.89 26.05C22.88 26.21 22.81 26.3 22.67 26.3L21.78 26.3C21.64 26.3 21.57 26.21 21.59 26.04L22.09 18.19 21.64 17.71C21.49 17.56 21.49 17.44 21.64 17.35 22.48 16.86 23.65 16.61 25.14 16.61 26.22 16.61 27.08 16.89 27.73 17.45 28.37 18.01 28.72 18.77 28.76 19.75L29 25.99Z" fill="#0A699A"/><path d="M34.28 26.09C34.28 26.23 34.2 26.3 34.05 26.3L30.55 26.3C30.41 26.3 30.34 26.23 30.34 26.1L30.34 25.51C30.34 25.4 30.41 25.34 30.55 25.34L32.9 25.34 32.9 19.62C32.9 18.97 32.72 18.49 32.36 18.16 32.07 17.87 31.69 17.74 31.21 17.76 31.12 17.76 31.06 17.74 31.03 17.7 31 17.66 30.98 17.6 30.98 17.53L31.03 16.99C31.04 16.86 31.11 16.79 31.23 16.78 32.05 16.72 32.75 16.93 33.34 17.41 33.97 17.93 34.28 18.65 34.28 19.58L34.28 26.08Z" fill="#0A699A"/><path d="M37.91 26.01C37.91 26.21 37.82 26.3 37.63 26.3L36.82 26.3C36.64 26.3 36.54 26.21 36.54 26.02L36.54 17.11C36.54 16.89 36.64 16.79 36.83 16.79L37.64 16.79C37.81 16.79 37.9 16.89 37.9 17.1L37.9 26.01Z" fill="#0A699A"/><path d="M47.99 17.33C48.04 17.46 48.02 17.54 47.93 17.56 47.33 17.76 46.93 18.08 46.73 18.53 46.57 18.92 46.48 19.63 46.48 20.67L46.48 26.01C46.48 26.21 46.41 26.3 46.27 26.3L45.32 26.3C45.18 26.3 45.11 26.2 45.11 26.01L45.11 21.81C45.11 20.79 45.16 20.04 45.25 19.57 45.41 18.8 45.74 18.23 46.22 17.84 46.04 17.86 45.87 17.87 45.72 17.87 44.79 17.87 44.17 17.78 43.87 17.59 43.81 17.55 43.79 17.47 43.82 17.37L44 16.77C44.03 16.67 44.12 16.64 44.27 16.69 44.78 16.84 45.31 16.91 45.85 16.91 46.44 16.91 47.02 16.85 47.62 16.74 47.74 16.72 47.82 16.76 47.85 16.87L47.99 17.34Z" fill="#0A699A"/><path d="M51.21 26.01C51.21 26.21 51.12 26.3 50.93 26.3L50.12 26.3C49.94 26.3 49.84 26.21 49.84 26.02L49.84 17.11C49.84 16.89 49.94 16.79 50.13 16.79L50.94 16.79C51.11 16.79 51.2 16.89 51.2 17.1L51.2 26.01Z" fill="#0A699A"/><path d="M60.67 19.72C60.67 21.35 60.31 22.83 59.6 24.15 58.82 25.61 57.86 26.34 56.73 26.34 56.37 26.34 56.14 26.3 56.05 26.23 56 26.19 55.99 26.1 56.02 25.95L56.12 25.44C56.13 25.33 56.2 25.29 56.33 25.3 56.58 25.33 56.69 25.35 56.67 25.35 57.38 25.35 58 24.69 58.51 23.37 58.97 22.2 59.21 21.01 59.21 19.79 59.21 18.35 58.44 17.63 56.9 17.63 55.49 17.63 54.39 17.8 53.59 18.14 53.38 18.24 53.25 18.19 53.2 18.01L53.05 17.51C53 17.35 53.02 17.24 53.13 17.2 54.13 16.82 55.45 16.63 57.09 16.63 59.48 16.63 60.68 17.66 60.68 19.73ZM54.85 29.24C54.85 29.45 54.76 29.55 54.59 29.55L53.79 29.55C53.59 29.55 53.49 29.45 53.49 29.24L53.49 20.01C53.49 19.83 53.59 19.74 53.78 19.74L54.58 19.74C54.76 19.74 54.86 19.82 54.86 19.99L54.86 29.24Z" fill="#0A699A"/><path d="M64.08 21.31C64.08 21.49 63.99 21.63 63.8 21.71L62.96 22.09C62.79 22.17 62.7 22.12 62.7 21.94L62.7 17.11C62.7 16.89 62.8 16.79 62.99 16.79L63.81 16.79C63.98 16.79 64.07 16.89 64.07 17.1L64.07 21.31Z" fill="#0A699A"/><path d="M69.55 26.09C69.55 26.23 69.47 26.3 69.32 26.3L65.82 26.3C65.68 26.3 65.61 26.23 65.61 26.1L65.61 25.51C65.61 25.4 65.68 25.34 65.82 25.34L68.17 25.34 68.17 19.62C68.17 18.97 67.99 18.49 67.63 18.16 67.34 17.87 66.96 17.74 66.48 17.76 66.39 17.76 66.33 17.74 66.3 17.7 66.27 17.66 66.25 17.6 66.25 17.53L66.3 16.99C66.31 16.86 66.38 16.79 66.5 16.78 67.32 16.72 68.02 16.93 68.61 17.41 69.24 17.93 69.55 18.65 69.55 19.58L69.55 26.08Z" fill="#0A699A"/></g><g><path d="M60.76 9.37C60.76 9.58 60.67 9.68 60.48 9.68L59.66 9.68C59.48 9.68 59.39 9.58 59.39 9.39L59.21 3.25C59.17 1.7 58.31 0.93 56.64 0.93 56.24 0.93 55.84 1.01 55.41 1.16L55.31 7.21C55.27 8.88 54.35 9.8 52.53 9.97 52.41 9.98 52.35 9.94 52.32 9.84L52.19 9.4C52.13 9.18 52.19 9.07 52.37 9.06 53.4 8.96 53.94 8.36 53.98 7.23L54.09 1.46 53.35 1.71C53.23 1.76 53.14 1.73 53.09 1.61L52.86 1.17C52.79 1.03 52.83 0.92 52.98 0.85 54.17 0.29 55.47 7.77156e-16 56.88 7.77156e-16 59.29 7.77156e-16 60.52 1.09 60.58 3.26L60.75 9.37Z" fill="#0A699A"/><path d="M64.21 9.39C64.21 9.59 64.12 9.68 63.93 9.68L63.12 9.68C62.94 9.68 62.84 9.59 62.84 9.4L62.84 0.49C62.84 0.27 62.94 0.17 63.13 0.17L63.94 0.17C64.11 0.17 64.2 0.27 64.2 0.48L64.2 9.39Z" fill="#0A699A"/><path d="M75.17 0.48 74.77 5.11C74.65 6.58 74.18 7.76 73.36 8.63 72.59 9.46 71.66 9.88 70.54 9.88 68.19 9.88 66.88 8.29 66.61 5.11L66.22 0.48C66.2 0.27 66.27 0.17 66.43 0.17L67.3 0.17C67.51 0.17 67.61 0.25 67.62 0.42L67.93 4.96C67.96 5.46 68.04 5.96 68.18 6.46 69.35 6.02 69.93 4.93 69.93 3.21L69.93 0.48C69.93 0.27 70.03 0.17 70.22 0.17L70.96 0.17C71.17 0.17 71.27 0.28 71.27 0.49L71.27 2.63C71.27 5.06 70.28 6.56 68.3 7.12 68.66 8.36 69.4 8.97 70.52 8.97 71.24 8.97 71.84 8.71 72.32 8.18 72.95 7.5 73.31 6.42 73.42 4.95L73.74 0.43C73.75 0.26 73.86 0.17 74.06 0.17L74.92 0.17C75.08 0.17 75.15 0.27 75.13 0.48Z" fill="#0A699A"/><path d="M83.09 9.37C83.09 9.58 83 9.68 82.81 9.68L81.99 9.68C81.79 9.68 81.7 9.58 81.7 9.39L81.7 3.29C81.7 1.76 80.96 1 79.47 1 78.69 1 78.02 1.18 77.46 1.54 77.35 1.6 77.27 1.59 77.21 1.49L76.9 0.94C76.84 0.83 76.85 0.75 76.95 0.68 77.75 0.24 78.73 0.01 79.87 0.01 80.86 0.01 81.65 0.29 82.22 0.84 82.8 1.39 83.08 2.19 83.08 3.23L83.08 9.37Z" fill="#0A699A"/></g></svg>`;
+const ORG = {name:'רשות ניקוז ונחלים כרמל', footer:'הכרמל 1, מרכז דוד, אור עקיבא | טלפון: 04-6991900 | דוא"ל: office@rncarmel.co.il'};
+const DEFAULT_TO = 'office@rncarmel.co.il, matan@rncarmel.co.il';
+const GOVMAP_WFS = 'https://www.govmap.gov.il/api/data/mapi/wfs';
+const STREAMS = ['ברקן','עדה','תנינים','דליה','מהר"ל','מערות','אורן','ספונים/מגדים','גלים','עובדיה','עמירם','אחוזה','אזוב','שיח','עמיק','לוטם','עליה','שקמונה','כבארה','תמסח','החותרים'];
+proj4.defs('EPSG:2039','+proj=tmerc +lat_0=31.7343936111111 +lon_0=35.2045169444444 +k=1.0000067 +x_0=219529.584 +y_0=626907.39 +ellps=GRS80 +towgs84=-24.0024,-17.1032,-17.8444,-0.33077,-1.85269,1.66969,5.4248 +units=m +no_defs');
+
+const TYPES = {
+ work:{label:'עבודה', title:'דו"ח תיעוד עבודות', color:'#0A699A', subLbl:'סוג העבודה'},
+ monitor:{label:'ניטור', title:'דו"ח ניטור', color:'#5b8f2a', subLbl:'נושא הניטור'},
+ hazard:{label:'מפגע', title:'דו"ח מפגע', color:'#c0392b', subLbl:'סוג המפגע'}
+};
+/* templates: {loc} is replaced by a location phrase, e.g. "בנחל דליה, בתחום מ.א. חוף הכרמל" */
+const TPL = {
+ work:{
+  'ניקוי ערוץ וסילוק סחף':['בוצעו עבודות ניקוי ערוץ {loc}, הכוללות הוצאת סחף וחומר מורבד מאפיק הזרימה לשיפור כושר ההולכה.','בוצע פינוי חסימות (גזם, ענפים ופסולת) מהערוץ ומפתחי המעבירים {loc}.','החומר שהוצא מהערוץ סולק בהתאם להנחיות, ללא פגיעה בגדות ובצמחיית הגדה.'],
+  'כיסוח וגיזום צמחייה':['בוצע כיסוח צמחייה בגדות ובסוללות {loc}, לשמירה על כושר ההולכה ועל הגישה לתחזוקה.','בוצע גיזום עצים וענפים שחסמו את חתך הזרימה או את דרך התחזוקה.','העבודה בוצעה באופן סלקטיבי, תוך שמירה על צמחייה טבעית ובתי גידול ערכיים.'],
+  'פינוי פסולת':['בוצע פינוי פסולת מעורבת מתחום הנחל {loc}.','בוצע פינוי פסולת בניין ועודפי עפר שהושלכו בתחום הנחל ופשט ההצפה.','הפסולת הועברה לאתר סילוק מורשה.'],
+  'טיפול במינים פולשים':['בוצע טיפול במינים פולשים {loc} (עקירה, כריתה וטיפול בגדמים).','בוצע ריסוס נקודתי של מינים פולשים בהתאם לתכנית הטיפול.','נדרש טיפול חוזר ובדיקת התחדשות בעוד כשלושה חודשים.'],
+  'תיקון סוללה / ייצוב גדה':['בוצע תיקון סוללה / גדה שנפגעה {loc}.','בוצעו עבודות ייצוב מדרון (דיפון אבן, ריפ-רפ או יריעות) למניעת המשך סחיפה.','העבודות בוצעו בהתאם לתכניות ובפיקוח הרשות.'],
+  'תחזוקת מעביר / גשר':['בוצע ניקוי מעביר מים {loc}, כולל הוצאת סחף ופסולת בכניסה וביציאה.','בוצע תיקון נזק במבנה המעביר / הגשר (מעקה, ראש קיר, דיפון יציאה).','מפתח המעביר פנוי, וכושר ההולכה הוחזר למצב תקין.'],
+  'פיקוח על עבודות קבלן':['בוצע סיור פיקוח על עבודות הקבלן {loc}.','נבדקו עמידה בתכניות, בטיחות באתר ושמירה על הסביבה; לא נמצאו חריגות.','נמצאו ליקויים שהועברו לטיפול הקבלן (פירוט בהערות).'],
+  'שילוט, גידור ומתקנים':['הותקן / תוקן שילוט {loc}.','בוצע תיקון גדר, מחסום או שער כניסה.','בוצע תיקון ריהוט ומתקני שבילים (ספסלים, מעקות, פחים).'],
+  'נטיעות והשקיה':['בוצעו נטיעות {loc} בהתאם לתכנית השיקום.','נבדקה ותוקנה מערכת ההשקיה.','בוצע עישוב סביב השתילים והחלפת שתילים שלא נקלטו.']
+ },
+ monitor:{
+  'זרימה ומפלס':['נצפתה זרימה רציפה בערוץ {loc}.','לא נצפתה זרימה; הערוץ יבש {loc}.','נצפו גבי מים עומדים ללא זרימה {loc}.'],
+  'איכות מים':['המים צלולים, ללא ריח או צבע חריג {loc}.','נצפו עכירות או צבע חריג במים {loc}; נדרשת בדיקה.','נצפו ריח שפכים, קצף או כתמי שמן במים; יש לאתר את מקור הזיהום.'],
+  'צמחייה ומינים פולשים':['מצב צמחיית הגדה תקין, ללא סימני פגיעה {loc}.','זוהה מוקד מינים פולשים {loc}; מומלץ לשלבו בתכנית הטיפול.','נצפתה התחדשות מינים פולשים באזור שטופל בעבר.'],
+  'בעלי חיים ומגוון ביולוגי':['נצפו בעלי חיים בתחום הנחל {loc} (פירוט בהערות).','נצפו סימני נוכחות (עקבות, גללים, מאורות) {loc}.','נצפו פרטים מתים או חריגים; יש לדווח לרשות הטבע והגנים.'],
+  'מצב הערוץ אחרי גשם':['הערוץ נבדק לאחר אירוע גשם {loc}; לא נמצאו נזקים.','נמצאה הצטברות סחף, גזם ופסולת לאחר אירוע הגשם; נדרש ניקוי.','נמצאו סימני הצפה וגלישה מעבר לגדות; סימני גובה המים מתועדים בתמונות.'],
+  'מצב מתקנים ותשתיות':['נבדק מצב המתקנים {loc} (מעבירים, סוללות, דיפונים); המצב תקין.','נמצאו סדקים, שחיקה או התערערות במבנה; נדרש מעקב.','נמצא נזק המחייב תיקון בהקדם.'],
+  'אתר משוקם':['נבדק מצב האתר המשוקם {loc}; הנטיעות נקלטו היטב.','נמצאה תמותת שתילים חלקית; נדרשת השלמה.','נמצאו סימני סחיפה או פגיעה במבני השיקום.'],
+  'סיור שגרתי':['בוצע סיור שגרתי {loc}; לא נמצאו חריגים.','בוצע סיור שגרתי; הממצאים מפורטים בהערות.','הסיור בוצע בעקבות פנייה של גורם חיצוני.']
+ },
+ hazard:{
+  'השלכת פסולת':['נמצאה פסולת מעורבת שהושלכה {loc}.','האתר משמש מוקד השלכת פסולת חוזר.','נדרש פינוי הפסולת ומעקב אחר מקור ההשלכה.'],
+  'פסולת בניין ועודפי עפר':['נמצאו פסולת בניין ועודפי עפר שהושלכו בתחום הנחל {loc}.','השפיכה מצרה את חתך הזרימה ועלולה לגרום להצפה.','מומלץ להעביר את הממצא לגורמי האכיפה (המשרד להגנת הסביבה / הרשות המקומית).'],
+  'שפכים וזיהום מים':['נמצאה הזרמת שפכים לנחל {loc}.','נצפו ריח, צבע וקצף המעידים על זיהום מים.','יש להודיע לרשות המקומית ולמשרד להגנת הסביבה ולאתר את מקור הזיהום.'],
+  'חסימת ערוץ / מעביר':['נמצאה חסימה בערוץ {loc} (גזם, עצים, פסולת או סחף).','מפתח המעביר חסום בחלקו או במלואו.','קיים סיכון להצפה באירוע גשם; נדרש פינוי בהקדם.'],
+  'סחיפה וקריסת גדה':['נמצאה סחיפה או קריסה של הגדה {loc}.','הסחיפה מתקרבת לתשתית, לדרך או לשטח חקלאי.','נדרש ייצוב הגדה.'],
+  'עץ שנפל':['נמצא עץ שנפל לתוך הערוץ או על דרך התחזוקה {loc}.','העץ מהווה מכשול לזרימה ולמעבר.','נדרש פינוי העץ.'],
+  'נזק לתשתית':['נמצא נזק לתשתית {loc} (מעביר, סוללה, דיפון או גדר).','הנזק מהווה סכנה בטיחותית.','נדרש תיקון על ידי קבלן התחזוקה.'],
+  'פלישה / בנייה בתחום הנחל':['נמצאה פלישה, בנייה או גידור בתחום הנחל או הסוללה {loc}.','נמצאו עבודות עפר או שינוי תוואי ללא אישור הרשות.','יש לבדוק היתרים ולהעביר לטיפול משפטי ואכיפה.'],
+  'שאיבה / הטיית מים':['נמצאו שאיבת מים או צנרת בתחום הנחל {loc}.','נמצאה הטיה של מי הנחל ללא אישור.','יש לבדוק את הנושא מול רשות המים.'],
+  'נסיעת רכבי שטח':['נמצאו סימני נסיעת רכבי שטח בערוץ ובגדות {loc}.','הנסיעה פוגעת בצמחייה ובגדות.','מומלץ להציב מחסום ושילוט ולתאם אכיפה עם רשות הטבע והגנים.'],
+  'שריפה':['נמצא שטח שרוף {loc}.','השריפה פגעה בצמחיית הגדה ובמתקנים.','יש לבדוק סכנת קריסה של עצים שרופים.'],
+  'סכנה בטיחותית לציבור':['נמצאה סכנה בטיחותית לציבור {loc} (בור, מדרון חתור, מעקה פגוע וכד׳).','יש לגדר ולסמן את המקום באופן מיידי.','נדרש תיקון קבע.']
+ }
+};
+const EXTRAS = {
+ work:[{k:'status',lbl:'סטטוס העבודה',opts:['הושלמה','בביצוע','הופסקה'],fmt:v=>'סטטוס העבודה: '+v+'.'},
+       {k:'by',lbl:'מבצע',opts:['צוות הרשות','קבלן'],fmt:v=>'העבודה בוצעה על ידי '+v+'.'}],
+ monitor:[{k:'finding',lbl:'ממצא',opts:['תקין','חריג'],fmt:v=>'ממצא כללי: '+v+'.'},
+          {k:'need',lbl:'נדרש טיפול',opts:['לא','כן'],fmt:v=>v==='כן'?'נדרש טיפול המשך.':'לא נדרש טיפול.'}],
+ hazard:[{k:'sev',lbl:'דרגת חומרה',opts:['נמוכה','בינונית','גבוהה','מסכן חיים'],fmt:v=>'דרגת חומרה: '+v+'.'},
+         {k:'act',lbl:'פעולה נדרשת',multi:true,opts:['פינוי','תיקון','מעקב','אכיפה','הודעה לרשות המקומית','הודעה למשרד להגנת הסביבה','הודעה לרט"ג'],fmt:v=>'פעולה נדרשת: '+v.join(', ')+'.'}]
+};
+
+/* ================= state ================= */
+const S = newState();
+function newState(){return {type:null,sub:null,geomType:'point',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
+let settings = loadSettings();
+function loadSettings(){try{return Object.assign({name:'',to:DEFAULT_TO,hook:''},JSON.parse(localStorage.getItem('fl_settings')||'{}'))}catch(e){return {name:'',to:DEFAULT_TO,hook:''}}}
+function saveSettingsLS(){try{localStorage.setItem('fl_settings',JSON.stringify(settings))}catch(e){}}
+
+/* ================= IndexedDB ================= */
+const DB = {db:null,
+ open(){return new Promise((res)=>{if(!('indexedDB' in window))return res(null);const r=indexedDB.open('fieldlog',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('kv');d.createObjectStore('outbox',{keyPath:'id'});};r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>res(null);});},
+ tx(store,mode,fn){return new Promise((res,rej)=>{if(!this.db)return res(null);const t=this.db.transaction(store,mode);const st=t.objectStore(store);const out=fn(st);t.oncomplete=()=>res(out&&out.result!==undefined?out.result:out);t.onerror=()=>rej(t.error);});},
+ get(k){return this.tx('kv','readonly',s=>s.get(k))}, set(k,v){return this.tx('kv','readwrite',s=>s.put(v,k))},
+ outAll(){return this.tx('outbox','readonly',s=>s.getAll())}, outPut(v){return this.tx('outbox','readwrite',s=>s.put(v))}, outDel(id){return this.tx('outbox','readwrite',s=>s.delete(id))}
+};
+let saveTimer=null;
+function saveDraft(){clearTimeout(saveTimer);saveTimer=setTimeout(()=>{DB.set('draft',JSON.parse(JSON.stringify(S))).catch(()=>{})},400);}
+
+/* ================= helpers ================= */
+const $=id=>document.getElementById(id);
+function toast(m,ms=2600){const t=$('toast');t.textContent=m;t.style.display='block';clearTimeout(t._t);t._t=setTimeout(()=>t.style.display='none',ms);}
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function toITM(lat,lon){const [x,y]=proj4('EPSG:4326','EPSG:2039',[lon,lat]);return {x,y};}
+function toMerc(lat,lon){const x=lon*20037508.34/180;const y=Math.log(Math.tan((90+lat)*Math.PI/360))/(Math.PI/180)*20037508.34/180;return [x,y];}
+function pad(n){return String(n).padStart(2,'0');}
+function nowLocal(){const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+function fmtDate(v){if(!v)return '';const d=new Date(v);return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;}
+function distM(a,b){const A=toITM(a[0],a[1]),B=toITM(b[0],b[1]);return Math.hypot(A.x-B.x,A.y-B.y);}
+function geomStats(){const c=S.coords;if(S.geomType==='line'&&c.length>1){let L=0;for(let i=1;i<c.length;i++)L+=distM(c[i-1],c[i]);return {len:L};}
+ if(S.geomType==='polygon'&&c.length>2){const p=c.map(q=>toITM(q[0],q[1]));let A=0,L=0;for(let i=0;i<p.length;i++){const j=(i+1)%p.length;A+=p[i].x*p[j].y-p[j].x*p[i].y;L+=Math.hypot(p[i].x-p[j].x,p[i].y-p[j].y);}return {area:Math.abs(A)/2,len:L};}return {};}
+function centroid(){const c=S.coords;if(!c.length)return null;let la=0,lo=0;c.forEach(q=>{la+=q[0];lo+=q[1]});return [la/c.length,lo/c.length];}
+function geomValid(){return (S.geomType==='point'&&S.coords.length===1)||(S.geomType==='line'&&S.coords.length>=2)||(S.geomType==='polygon'&&S.coords.length>=3);}
+function fmtLen(m){return m>=1000?(m/1000).toFixed(2)+' ק"מ':Math.round(m)+' מ\'';}
+function fmtArea(a){return a>=10000?(a/1000).toFixed(1)+' דונם':(a/1000).toFixed(2)+' דונם ('+Math.round(a)+' מ"ר)';}
+function parcelsText(){const p=S.lookup.parcels;if(!p.length)return '';const by={};p.forEach(x=>{const g=x.gush_suffix?`${x.gush_num}/${x.gush_suffix}`:`${x.gush_num}`;(by[g]=by[g]||[]).push(x.parcel)});
+ return Object.entries(by).map(([g,arr])=>{arr=[...new Set(arr)].sort((a,b)=>a-b);return `גוש ${g} ${arr.length>1?'חלקות':'חלקה'} ${arr.join(', ')}`}).join(' · ');}
+function streamName(){return S.stream||'';}
+function locPhrase(){const parts=[];const s=streamName();if(s&&s!=='אחר')parts.push('בנחל '+s.replace(/^נחל\s*/,''));if(S.lookup.muni.length)parts.push('בתחום '+S.lookup.muni[0]);return parts.join(', ')||'באתר';}
+
+/* ================= UI: type / subtype ================= */
+document.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>{if(S.type!==b.dataset.t){S.type=b.dataset.t;S.sub=null;S.tpl=[];S.extras={};S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});
+function renderType(){document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.t===S.type));
+ const w=$('subWrap');if(!S.type){w.style.display='none';return;}w.style.display='';$('subLbl').textContent=TYPES[S.type].subLbl;
+ $('subChips').innerHTML=Object.keys(TPL[S.type]).map(k=>`<button class="chip ${k===S.sub?'on':''}" data-k="${esc(k)}">${esc(k)}</button>`).join('');
+ $('subChips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{if(S.sub!==c.dataset.k){S.sub=c.dataset.k;S.tpl=[0];S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});}
+
+/* ================= UI: auto text ================= */
+function composeAuto(){if(!S.type||!S.sub)return '';const L=locPhrase();const arr=TPL[S.type][S.sub];
+ const lines=S.tpl.slice().sort().map(i=>arr[i].replace('{loc}',L).replace(/\s+([,.;])/g,'$1'));
+ EXTRAS[S.type].forEach(e=>{const v=S.extras[e.k];if(e.multi?(v&&v.length):v)lines.push(e.fmt(v));});return lines.join(' ');}
+function renderAuto(){const has=S.type&&S.sub;$('autoEmpty').style.display=has?'none':'';$('autoWrap').style.display=has?'':'none';
+ if(!has){$('tplList').innerHTML='';$('extras').innerHTML='';$('btnResetAuto').style.display='none';return;}
+ const L=locPhrase();
+ $('tplList').innerHTML=TPL[S.type][S.sub].map((t,i)=>`<div class="tpl ${S.tpl.includes(i)?'on':''}" data-i="${i}"><span class="cb">✓</span><span>${esc(t.replace('{loc}',L))}</span></div>`).join('');
+ $('tplList').querySelectorAll('.tpl').forEach(el=>el.onclick=()=>{const i=+el.dataset.i;S.tpl=S.tpl.includes(i)?S.tpl.filter(x=>x!==i):[...S.tpl,i];S.autoEdited=false;renderAuto();saveDraft();validate();});
+ $('extras').innerHTML=EXTRAS[S.type].map(e=>`<div class="sub-lbl">${e.lbl}</div><div class="chips" data-k="${e.k}">${e.opts.map(o=>{const v=S.extras[e.k];const on=e.multi?(v||[]).includes(o):v===o;return `<button class="chip ${on?'on':''}" data-o="${esc(o)}">${esc(o)}</button>`}).join('')}</div>`).join('');
+ $('extras').querySelectorAll('.chips').forEach(g=>{const e=EXTRAS[S.type].find(x=>x.k===g.dataset.k);g.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{const o=c.dataset.o;if(e.multi){const v=S.extras[e.k]||[];S.extras[e.k]=v.includes(o)?v.filter(x=>x!==o):[...v,o];}else S.extras[e.k]=S.extras[e.k]===o?null:o;S.autoEdited=false;renderAuto();saveDraft();validate();});});
+ if(!S.autoEdited){S.autoText=composeAuto();$('autoText').value=S.autoText;}
+ $('btnResetAuto').style.display=S.autoEdited?'':'none';}
+$('autoText').oninput=e=>{S.autoText=e.target.value;S.autoEdited=true;$('btnResetAuto').style.display='';saveDraft();validate();};
+$('btnResetAuto').onclick=()=>{S.autoEdited=false;renderAuto();saveDraft();validate();};
+
+/* ================= map & location ================= */
+const map=L.map('map',{zoomControl:true,attributionControl:true}).setView([32.60,34.98],11);
+const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'});
+const lbl=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+const satGroup=L.layerGroup([sat,lbl]).addTo(map);
+L.control.layers({'תצלום אוויר':satGroup,'מפת רחובות':osm},{},{position:'topleft'}).addTo(map);
+const gLayer=L.layerGroup().addTo(map);let meMarker=null,meCircle=null;
+map.on('click',e=>{if(tracking)return;const p=[e.latlng.lat,e.latlng.lng];if(S.geomType==='point'){S.coords=[p];S.acc=null;S.src='סימון במפה';}else{S.coords.push(p);S.src=S.src||'סימון במפה';}geomChanged();});
+
+document.querySelectorAll('#geomSeg button').forEach(b=>b.onclick=()=>{if(tracking)stopTrack();if(S.geomType===b.dataset.g)return;
+ if(S.coords.length&&!confirm('החלפת סוג הגיאומטריה תמחק את המיקום שסומן. להמשיך?'))return;S.geomType=b.dataset.g;S.coords=[];S.acc=null;S.src=null;geomChanged();renderLocBtns();});
+function renderLocBtns(){document.querySelectorAll('#geomSeg button').forEach(b=>b.classList.toggle('on',b.dataset.g===S.geomType));
+ const r=$('locBtns');
+ if(S.geomType==='point'){r.innerHTML=`<button class="btn pri wide" id="bGps">📍 המיקום שלי</button><button class="btn" id="bClr">🗑️</button>`;$('locHint').textContent='לחיצה על "המיקום שלי" לוקחת את נקודת ה-GPS. אפשר גם להקיש על המפה או לגרור את הסמן לתיקון.';}
+ else{r.innerHTML=`<button class="btn ${tracking?'rec':'pri'} wide" id="bTrack">${tracking?'⏹ עצור הקלטה':'⏺ הקלט מסלול בהליכה'}</button><button class="btn wide" id="bGps">➕ נקודה מה-GPS</button><button class="btn" id="bUndo">↶</button><button class="btn" id="bClr">🗑️</button>`;
+  $('locHint').textContent=(S.geomType==='line'?'קו':'פוליגון')+': הקלט מסלול תוך כדי הליכה, הוסף קודקודים מה-GPS בכל פינה, או הקש על המפה כדי להוסיף נקודות.';
+  $('bTrack').onclick=()=>tracking?stopTrack():startTrack();$('bUndo').onclick=()=>{S.coords.pop();geomChanged();};}
+ $('bGps').onclick=gpsFix;$('bClr').onclick=()=>{if(tracking)stopTrack();S.coords=[];S.acc=null;S.src=null;geomChanged();};}
+
+function drawGeom(){gLayer.clearLayers();const c=S.coords;if(!c.length)return;
+ if(S.geomType==='point'){const m=L.marker(c[0],{draggable:true}).addTo(gLayer);m.on('dragend',()=>{const ll=m.getLatLng();S.coords=[[ll.lat,ll.lng]];S.src='תיקון ידני במפה';S.acc=null;geomChanged(false);});
+  if(S.acc)L.circle(c[0],{radius:S.acc,color:'#0A699A',weight:1,fillOpacity:.12}).addTo(gLayer);}
+ else{if(S.geomType==='line')L.polyline(c,{color:'#ffd400',weight:5}).addTo(gLayer);else L.polygon(c,{color:'#ffd400',weight:4,fillOpacity:.25}).addTo(gLayer);
+  c.forEach((p,i)=>L.circleMarker(p,{radius:5,color:'#7a5c00',weight:2,fillColor:'#fff',fillOpacity:1}).addTo(gLayer));}}
+function fitGeom(){const c=S.coords;if(!c.length)return;if(c.length===1)map.setView(c[0],Math.max(map.getZoom(),17));else map.fitBounds(L.latLngBounds(c),{padding:[30,30],maxZoom:18});}
+let lookupTimer=null;
+function geomChanged(fit=true){drawGeom();if(fit&&!tracking)fitGeom();renderLocInfo();validate();saveDraft();clearTimeout(lookupTimer);
+ if(geomValid())lookupTimer=setTimeout(doLookup,tracking?4000:700);else{S.lookup={parcels:[],muni:[],streams:[]};renderLocInfo();}}
+function renderLocInfo(){const el=$('locInfo');if(!S.coords.length){el.innerHTML='טרם נקבע מיקום.';return;}
+ const c=centroid(),itm=toITM(c[0],c[1]),st=geomStats();const L=S.lookup;let h='';
+ h+=`<div><b>נ.צ. (רשת ישראל החדשה):</b> X ${Math.round(itm.x)} · Y ${Math.round(itm.y)}${S.geomType!=='point'?' <span class="mut">(מרכז)</span>':''}</div>`;
+ h+=`<div class="gps">WGS84: ${c[0].toFixed(6)}, ${c[1].toFixed(6)}${S.acc?` · דיוק GPS ±${Math.round(S.acc)} מ'`:''}${S.src?` · ${esc(S.src)}`:''}</div>`;
+ if(st.len&&S.geomType==='line')h+=`<div><b>אורך:</b> ${fmtLen(st.len)} · ${S.coords.length} נקודות</div>`;
+ if(st.area)h+=`<div><b>שטח:</b> ${fmtArea(st.area)} · היקף ${fmtLen(st.len)}</div>`;
+ if(!geomValid())h+=`<div class="mut">${S.geomType==='line'?'נדרשות לפחות 2 נקודות':'נדרשות לפחות 3 נקודות'}</div>`;
+ if(L.loading)h+=`<div class="mut"><span class="spinner"></span> מאתר גוש/חלקה ורשות מקומית…</div>`;
+ else if(geomValid()){h+=`<div><b>גוש/חלקה:</b> ${parcelsText()||(L.err?'<span class="mut">לא זמין כרגע (אין קליטה?)</span>':'<span class="mut">לא נמצא</span>')}</div>`;
+  if(L.muni.length)h+=`<div><b>רשות מקומית:</b> ${esc(L.muni.join(', '))}</div>`;}
+ el.innerHTML=h;}
+
+let gpsBusy=false;
+function gpsFix(){if(!navigator.geolocation){toast('המכשיר לא תומך באיתור מיקום');return;}if(gpsBusy)return;gpsBusy=true;
+ const btn=$('bGps');const orig=btn.innerHTML;btn.innerHTML='<span class="spinner"></span> מאתר…';let best=null;const t0=Date.now();
+ const finish=()=>{navigator.geolocation.clearWatch(wid);gpsBusy=false;btn.innerHTML=orig;if(!best){toast('לא התקבל מיקום. ודא שה-GPS פעיל ושאושרה הרשאת מיקום');return;}
+  const p=[best.coords.latitude,best.coords.longitude];if(S.geomType==='point'){S.coords=[p];}else S.coords.push(p);S.acc=best.coords.accuracy;S.src='GPS';geomChanged();
+  if(best.coords.accuracy>30)toast(`דיוק נמוך (±${Math.round(best.coords.accuracy)} מ'). אפשר לגרור את הסמן לתיקון`,3500);};
+ const wid=navigator.geolocation.watchPosition(pos=>{if(!best||pos.coords.accuracy<best.coords.accuracy)best=pos;btn.innerHTML=`<span class="spinner"></span> ±${Math.round(pos.coords.accuracy)} מ'`;
+   if(best.coords.accuracy<=8||Date.now()-t0>12000)finish();},err=>{if(!best){navigator.geolocation.clearWatch(wid);gpsBusy=false;btn.innerHTML=orig;toast(err.code===1?'אין הרשאת מיקום — אשר גישה למיקום בהגדרות הדפדפן':'שגיאת GPS: '+err.message,4000);}},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+ setTimeout(()=>{if(gpsBusy)finish();},15000);}
+
+let tracking=false,trackWid=null,wakeLock=null;
+async function startTrack(){if(!navigator.geolocation){toast('המכשיר לא תומך באיתור מיקום');return;}tracking=true;renderLocBtns();S.src='הקלטת מסלול GPS';
+ try{if('wakeLock' in navigator)wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
+ toast('ההקלטה פעילה — השאר את המסך דולק בזמן ההליכה',3500);
+ trackWid=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude],a=pos.coords.accuracy;
+  if(!meMarker){meMarker=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);}else meMarker.setLatLng(p);
+  map.panTo(p,{animate:true});
+  if(a>35)return;const last=S.coords[S.coords.length-1];if(!last||distM(last,p)>=Math.max(5,a*0.6)){S.coords.push(p);S.acc=S.acc?Math.max(S.acc,a):a;geomChanged(false);}
+ },err=>{toast('שגיאת GPS: '+err.message);},{enableHighAccuracy:true,maximumAge:0,timeout:30000});}
+function stopTrack(){tracking=false;if(trackWid!==null)navigator.geolocation.clearWatch(trackWid);trackWid=null;if(meMarker){map.removeLayer(meMarker);meMarker=null;}
+ try{wakeLock&&wakeLock.release();}catch(e){}wakeLock=null;renderLocBtns();geomChanged();}
+
+/* ---- GovMap lookups: parcels, local authority, stream ---- */
+function geomWKT3857(){const m=S.coords.map(c=>toMerc(c[0],c[1]).map(v=>v.toFixed(2)).join(' '));
+ if(S.geomType==='point')return `POINT(${m[0]})`;if(S.geomType==='line')return `LINESTRING(${m.join(',')})`;return `POLYGON((${m.join(',')},${m[0]}))`;}
+async function wfs(layer,cql,props,count=50){const u=GOVMAP_WFS+'?service=WFS&version=2.0.0&request=GetFeature&typeNames='+layer+'&outputFormat=application/json&count='+count+(props?'&propertyName='+props:'')+'&CQL_FILTER='+encodeURIComponent(cql);
+ const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error(r.status);return (await r.json()).features||[];}finally{clearTimeout(to);}}
+let lookupSeq=0;
+async function doLookup(){const seq=++lookupSeq;const wkt=geomWKT3857();S.lookup.loading=true;S.lookup.err=false;renderLocInfo();
+ const c=centroid(),cm=toMerc(c[0],c[1]);
+ const [par,mun,str]=await Promise.allSettled([
+  wfs('parcel_all',`INTERSECTS(shape,${wkt})`,'gush_num,gush_suffix,parcel',60),
+  wfs('regional_authorities',`INTERSECTS(shape,${wkt})`,'muni_heb',5),
+  wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,${S.geomType==='point'?wkt:`POINT(${cm[0]} ${cm[1]})`},${S.geomType==='point'?350:600},meters)`,'fname,strm_order',40)]);
+ if(seq!==lookupSeq)return;
+ const L={parcels:[],muni:[],streams:[],loading:false,err:false};
+ if(par.status==='fulfilled')L.parcels=par.value.map(f=>f.properties).filter(p=>p.gush_num);else L.err=true;
+ if(mun.status==='fulfilled')L.muni=[...new Set(mun.value.map(f=>f.properties.muni_heb).filter(Boolean))];
+ if(str.status==='fulfilled'){const d=str.value.map(f=>{const b=f.bbox||[0,0,0,0];const dx=Math.max(b[0]-cm[0],0,cm[0]-b[2]),dy=Math.max(b[1]-cm[1],0,cm[1]-b[3]);return {n:f.properties.fname.replace(/^נחל\s*/,'').trim(),d:Math.hypot(dx,dy)}}).sort((a,b)=>a.d-b.d);
+  L.streams=[...new Set(d.map(x=>x.n))];}
+ S.lookup=L;if(!S.streamManual&&L.streams.length){S.stream=L.streams[0];}
+ renderStreamSel();renderLocInfo();if(!S.autoEdited)renderAuto();else renderAuto();saveDraft();}
+function renderStreamSel(){const sel=$('selStream');const auto=S.lookup.streams||[];const all=[...auto,...STREAMS.filter(s=>!auto.includes(s))];
+ if(S.stream&&!all.includes(S.stream))all.unshift(S.stream);
+ sel.innerHTML=`<option value="">— לא צוין —</option>`+(auto.length?`<optgroup label="לפי המיקום">${auto.map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup>`:'')+`<optgroup label="נחלי הרשות">${STREAMS.filter(s=>!auto.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup><option value="אחר">אחר</option>`;
+ sel.value=S.stream||'';}
+$('selStream').onchange=e=>{S.stream=e.target.value;S.streamManual=true;renderAuto();saveDraft();};
+
+/* ================= photos ================= */
+$('btnCam').onclick=()=>$('inCam').click();$('btnGal').onclick=()=>$('inGal').click();
+$('inCam').onchange=e=>addFiles(e.target.files,e.target);$('inGal').onchange=e=>addFiles(e.target.files,e.target);
+async function addFiles(files,input){for(const f of files){try{const d=await shrink(f,1600,.8);S.photos.push({id:Date.now()+Math.random(),data:d.url,w:d.w,h:d.h,cap:'',t:f.lastModified||Date.now()});}catch(e){toast('לא ניתן לקרוא את התמונה');}}
+ input.value='';renderPhotos();validate();saveDraft();}
+function shrink(file,max,q){return new Promise((res,rej)=>{const url=URL.createObjectURL(file);const img=new Image();img.onload=()=>{let w=img.naturalWidth,h=img.naturalHeight;const k=Math.min(1,max/Math.max(w,h));w=Math.round(w*k);h=Math.round(h*k);
+ const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').drawImage(img,0,0,w,h);URL.revokeObjectURL(url);res({url:cv.toDataURL('image/jpeg',q),w,h});};img.onerror=rej;img.src=url;});}
+function renderPhotos(){$('photos').innerHTML=S.photos.map((p,i)=>`<div class="ph"><img src="${p.data}"><span class="num">${i+1}</span><button class="x" data-i="${i}">✕</button><input type="text" data-i="${i}" placeholder="כיתוב (רשות)" value="${esc(p.cap)}"></div>`).join('');
+ $('photos').querySelectorAll('.x').forEach(b=>b.onclick=()=>{S.photos.splice(+b.dataset.i,1);renderPhotos();validate();saveDraft();});
+ $('photos').querySelectorAll('input').forEach(inp=>inp.oninput=()=>{S.photos[+inp.dataset.i].cap=inp.value;saveDraft();});}
+
+/* ================= free text + dictation ================= */
+$('freeText').oninput=e=>{S.freeText=e.target.value;saveDraft();};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,recOn=false,recBase='';
+$('btnMic').onclick=()=>{if(!SR){$('micStatus').textContent='הדפדפן לא תומך בתמלול — השתמש במיקרופון שבמקלדת הטלפון';return;}
+ if(recOn){rec.stop();return;}
+ rec=new SR();rec.lang='he-IL';rec.continuous=true;rec.interimResults=true;recBase=$('freeText').value;if(recBase&&!/\s$/.test(recBase))recBase+=' ';
+ rec.onresult=ev=>{let fin='',interim='';for(let i=0;i<ev.results.length;i++){const t=ev.results[i][0].transcript;if(ev.results[i].isFinal)fin+=t;else interim+=t;}
+  $('freeText').value=recBase+fin+interim;S.freeText=recBase+fin;saveDraft();};
+ rec.onstart=()=>{recOn=true;$('btnMic').className='btn rec';$('btnMic').textContent='⏹ עצור תמלול';$('micStatus').textContent='מקשיב… דבר בעברית';};
+ rec.onend=()=>{recOn=false;$('btnMic').className='btn';$('btnMic').textContent='🎤 הקלטה ותמלול';$('micStatus').textContent='';S.freeText=$('freeText').value;saveDraft();};
+ rec.onerror=ev=>{$('micStatus').textContent=ev.error==='not-allowed'?'אין הרשאת מיקרופון':'שגיאת תמלול: '+ev.error;};
+ try{rec.start();}catch(e){}};
+
+/* ================= details ================= */
+$('reporter').oninput=e=>{S.reporter=e.target.value;saveDraft();validate();};
+$('when').oninput=e=>{S.when=e.target.value;saveDraft();};
+$('project').oninput=e=>{S.project=e.target.value;saveDraft();};
+$('btnNew').onclick=()=>{if(confirm('למחוק את הדיווח הנוכחי ולהתחיל חדש?'))resetAll();};
+function resetAll(){if(tracking)stopTrack();Object.assign(S,newState());S.reporter=settings.name;S.when=nowLocal();hydrate();saveDraft();window.scrollTo({top:0,behavior:'smooth'});}
+
+/* ================= validation ================= */
+function missing(){const m=[];if(!S.type||!S.sub)m.push('סוג פעילות ונושא');if(!geomValid())m.push('מיקום');if(!S.photos.length)m.push('תמונה אחת לפחות');if(!(S.autoText||'').trim())m.push('תיאור');return m;}
+function validate(){const okT=S.type&&S.sub,okL=geomValid(),okP=S.photos.length>0,okA=(S.autoText||'').trim().length>0;
+ const set=(id,ok)=>{const e=$(id);e.className=ok?'ok':'req';e.textContent=ok?'✓':'חובה';};set('reqType',okT);set('reqLoc',okL);set('reqPh',okP);set('reqAuto',okA);}
+
+/* ================= static map for the report ================= */
+const TILE=256;
+function lonToX(lon,z){return (lon+180)/360*TILE*2**z;}
+function latToY(lat,z){const s=Math.sin(lat*Math.PI/180);return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*TILE*2**z;}
+function loadImg(src){return new Promise(res=>{const i=new Image();i.crossOrigin='anonymous';i.onload=()=>res(i);i.onerror=()=>res(null);i.src=src;});}
+async function drawTiles(ctx,W,H,z,cx,cy,urls){const x0=cx-W/2,y0=cy-H/2;const tx0=Math.floor(x0/TILE),ty0=Math.floor(y0/TILE),tx1=Math.floor((x0+W)/TILE),ty1=Math.floor((y0+H)/TILE);const jobs=[];
+ for(const u of urls)for(let tx=tx0;tx<=tx1;tx++)for(let ty=ty0;ty<=ty1;ty++)jobs.push(loadImg(u.replace('{z}',z).replace('{x}',tx).replace('{y}',ty)).then(img=>({img,tx,ty,u})));
+ const res=await Promise.all(jobs);for(const u of urls)for(const r of res.filter(r=>r.u===u))if(r.img)ctx.drawImage(r.img,r.tx*TILE-x0,r.ty*TILE-y0);return res.filter(r=>r.img).length;}
+async function buildMapImage(){const W=1340,H=720;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');ctx.fillStyle='#dfe7ec';ctx.fillRect(0,0,W,H);
+ const c=S.coords;let z=18;const lats=c.map(p=>p[0]),lons=c.map(p=>p[1]);
+ if(c.length===1)z=17;else{for(z=18;z>=8;z--){const w=lonToX(Math.max(...lons),z)-lonToX(Math.min(...lons),z),h=latToY(Math.min(...lats),z)-latToY(Math.max(...lats),z);if(w<W*0.7&&h<H*0.7)break;}}
+ const cx=(lonToX(Math.min(...lons),z)+lonToX(Math.max(...lons),z))/2,cy=(latToY(Math.min(...lats),z)+latToY(Math.max(...lats),z))/2;
+ await drawTiles(ctx,W,H,z,cx,cy,['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}']);
+ const P=p=>[lonToX(p[1],z)-cx+W/2,latToY(p[0],z)-cy+H/2];
+ ctx.lineJoin='round';ctx.lineCap='round';
+ if(S.geomType==='point'){const [x,y]=P(c[0]);
+  if(S.acc){const mpp=156543.03392*Math.cos(c[0][0]*Math.PI/180)/2**z;const r=S.acc/mpp;if(r>12){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle='rgba(10,105,154,.18)';ctx.fill();ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;ctx.stroke();}}
+  ctx.save();ctx.translate(x,y);ctx.beginPath();ctx.moveTo(0,0);ctx.bezierCurveTo(-20,-30,-26,-44,-26,-58);ctx.arc(0,-58,26,Math.PI,0);ctx.bezierCurveTo(26,-44,20,-30,0,0);ctx.closePath();
+  ctx.fillStyle='#d62828';ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=8;ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();ctx.beginPath();ctx.arc(0,-58,10,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();ctx.restore();}
+ else{ctx.beginPath();c.forEach((p,i)=>{const [x,y]=P(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});if(S.geomType==='polygon'){ctx.closePath();ctx.fillStyle='rgba(255,212,0,.28)';ctx.fill();}
+  ctx.strokeStyle='rgba(0,0,0,.65)';ctx.lineWidth=11;ctx.stroke();ctx.strokeStyle='#ffd400';ctx.lineWidth=6;ctx.stroke();
+  if(S.geomType==='line'){[[c[0],'#2e9d3a'],[c[c.length-1],'#d62828']].forEach(([p,col])=>{const [x,y]=P(p);ctx.beginPath();ctx.arc(x,y,11,0,Math.PI*2);ctx.fillStyle=col;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();});}}
+ // scale bar
+ const mpp=156543.03392*Math.cos(centroid()[0]*Math.PI/180)/2**z;const nice=[5,10,20,25,50,100,200,250,500,1000,2000,5000,10000];let m=nice[0];for(const n of nice)if(n/mpp<=220)m=n;const px=m/mpp;
+ ctx.fillStyle='rgba(255,255,255,.88)';ctx.fillRect(18,H-58,px+30,42);ctx.fillStyle='#1d2a33';ctx.fillRect(33,H-30,px,7);ctx.font='bold 20px Assistant, Arial';ctx.textAlign='center';ctx.fillText(m>=1000?(m/1000)+' ק"מ':m+' מ\'',33+px/2,H-37);
+ // north arrow
+ ctx.save();ctx.translate(W-46,62);ctx.fillStyle='rgba(255,255,255,.88)';ctx.beginPath();ctx.arc(0,0,30,0,Math.PI*2);ctx.fill();ctx.fillStyle='#1d2a33';ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(11,10);ctx.lineTo(0,4);ctx.lineTo(-11,10);ctx.closePath();ctx.fill();ctx.font='bold 17px Arial';ctx.textAlign='center';ctx.fillText('N',0,25);ctx.restore();
+ // locator inset
+ try{const iw=300,ih=210,iz=Math.min(11,z-4);const ic=document.createElement('canvas');ic.width=iw;ic.height=ih;const ictx=ic.getContext('2d');ictx.fillStyle='#e8eef2';ictx.fillRect(0,0,iw,ih);
+  const icx=lonToX(centroid()[1],iz),icy=latToY(centroid()[0],iz);await drawTiles(ictx,iw,ih,iz,icx,icy,['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}']);
+  const s=2**(iz-z);const bw=Math.max(W*s,10),bh=Math.max(H*s,10);ictx.strokeStyle='#d62828';ictx.lineWidth=3;ictx.strokeRect(iw/2-bw/2,ih/2-bh/2,bw,bh);
+  ctx.fillStyle='#fff';ctx.fillRect(14,14,iw+8,ih+8);ctx.drawImage(ic,18,18);ctx.strokeStyle='#0A699A';ctx.lineWidth=2;ctx.strokeRect(18,18,iw,ih);}catch(e){}
+ ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillRect(W-200,H-24,200,24);ctx.fillStyle='#333';ctx.font='14px Arial';ctx.textAlign='right';ctx.fillText('Esri, Maxar, Earthstar Geographics',W-6,H-7);
+ return cv.toDataURL('image/jpeg',.88);}
+
+/* ================= report pages ================= */
+function reportMeta(){const t=TYPES[S.type],st=geomStats(),c=centroid(),itm=toITM(c[0],c[1]);const d=S.when?new Date(S.when):new Date();
+ const id=S.id||`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
+ const geo={point:'נקודה',line:'קו',polygon:'פוליגון'}[S.geomType];
+ let measure='';if(S.geomType==='line')measure=fmtLen(st.len||0);if(S.geomType==='polygon')measure=fmtArea(st.area||0);
+ return {t,id,d,itm,c,geo,measure,parcels:parcelsText(),muni:S.lookup.muni.join(', '),stream:(S.stream&&S.stream!=='אחר')?'נחל '+S.stream.replace(/^נחל\s*/,''):''};}
+function makePage(n){const p=document.createElement('div');p.className='page';p.innerHTML=`<div class="phd">${LOGO_SVG}</div><div class="pct"></div><div class="pft"><div class="rule"></div>${esc(ORG.footer)}<span class="pn">עמוד ${n}</span></div>`;return p;}
+async function buildReport(){const M=reportMeta();const host=$('rpt');host.innerHTML='';const mapUrl=await buildMapImage();
+ const blocks=[];const B=h=>{const d=document.createElement('div');d.innerHTML=h;blocks.push(d);return d;};
+ B(`<div class="r-title">${esc(M.t.title)}<span class="r-tag" style="background:${M.t.color}">${esc(M.t.label)}</span></div><div class="r-sub">${esc(S.sub)} · מס' דו"ח ${esc(M.id)}</div>`);
+ const rows=[['תאריך ושעה',fmtDate(S.when||M.d)],['מדווח',S.reporter||'—'],['סוג פעילות',M.t.label+' — '+S.sub]];
+ if(S.project)rows.push(['פרויקט / קבלן',S.project]);
+ if(M.stream)rows.push(['נחל',M.stream]);if(M.muni)rows.push(['רשות מקומית',M.muni]);
+ rows.push(['נ.צ. (ITM)',`X ${Math.round(M.itm.x)} · Y ${Math.round(M.itm.y)}${S.geomType!=='point'?' (מרכז הגיאומטריה)':''} · WGS84 ${M.c[0].toFixed(6)}, ${M.c[1].toFixed(6)}`]);
+ rows.push(['גוש / חלקה',M.parcels||'לא אותר']);
+ rows.push(['גיאומטריה',M.geo+(M.measure?' · '+M.measure:'')+(S.acc?` · דיוק GPS ±${Math.round(S.acc)} מ'`:'')+(S.src?` · ${S.src}`:'')]);
+ B(`<table class="r-info">${rows.map(r=>`<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`);
+ B(`<img class="r-map" src="${mapUrl}"><div class="r-cap">מפת מיקום — ${esc(M.geo)}${M.parcels?' · '+esc(M.parcels):''}</div>`);
+ B(`<div class="r-h">תיאור</div>`);
+ (S.autoText||'').split(/\n+/).filter(Boolean).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));
+ if((S.freeText||'').trim()){B(`<div class="r-h">הערות המדווח</div>`);S.freeText.trim().split(/\n+/).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));}
+ B(`<div class="r-h">תיעוד מצולם (${S.photos.length})</div>`);
+ for(let i=0;i<S.photos.length;i+=2){const two=S.photos.slice(i,i+2);B(`<div class="r-photos">${two.map((p,j)=>{const tm=new Date(p.t);return `<div class="r-photo"><div class="im"><img src="${p.data}"></div><div class="c"><b>תמונה ${i+j+1}</b> · ${pad(tm.getDate())}/${pad(tm.getMonth()+1)} ${pad(tm.getHours())}:${pad(tm.getMinutes())}${p.cap?' · '+esc(p.cap):''}</div></div>`}).join('')}${two.length<2?'<div class="r-photo"></div>':''}</div>`);}
+ B(`<div class="r-sign">הדו"ח הופק באמצעות יומן השטח של ${esc(ORG.name)}.</div>`);
+ // paginate: keep section headers with the following block
+ const pages=[];let page=makePage(1),pc=page.querySelector('.pct');host.appendChild(page);pages.push(page);
+ for(let i=0;i<blocks.length;i++){const b=blocks[i];pc.appendChild(b);await Promise.all([...b.querySelectorAll('img')].map(im=>im.decode?im.decode().catch(()=>{}):null));
+  const isHead=b.querySelector('.r-h');let over=pc.scrollHeight>pc.clientHeight+1;
+  if(!over&&isHead&&blocks[i+1]){pc.appendChild(blocks[i+1]);await Promise.all([...blocks[i+1].querySelectorAll('img')].map(im=>im.decode?im.decode().catch(()=>{}):null));over=pc.scrollHeight>pc.clientHeight+1;pc.removeChild(blocks[i+1]);}
+  if(over&&pc.children.length>1){pc.removeChild(b);page=makePage(pages.length+1);pc=page.querySelector('.pct');host.appendChild(page);pages.push(page);pc.appendChild(b);}}
+ return {pages,M};}
+async function renderPdf(pages){const {jsPDF}=window.jspdf;const pdf=new jsPDF({unit:'mm',format:'a4',compress:true});const previews=[];
+ for(let i=0;i<pages.length;i++){const cv=await html2canvas(pages[i],{scale:2,useCORS:true,backgroundColor:'#ffffff',logging:false});const url=cv.toDataURL('image/jpeg',.82);if(i)pdf.addPage();pdf.addImage(url,'JPEG',0,0,210,297,undefined,'FAST');previews.push(url);}
+ return {blob:pdf.output('blob'),previews};}
+
+let lastReport=null;
+$('btnMake').onclick=async()=>{const m=missing();if(m.length){toast('חסר: '+m.join(' · '),3500);const first=!S.type||!S.sub?'secType':!geomValid()?'secLoc':!S.photos.length?'secPh':'secAuto';$(first).scrollIntoView({behavior:'smooth',block:'start'});return;}
+ if(tracking)stopTrack();const btn=$('btnMake');btn.disabled=true;btn.innerHTML='<span class="spinner"></span> מפיק דו"ח…';
+ try{await document.fonts.ready;if(S.lookup.loading)await new Promise(r=>setTimeout(r,1500));
+  const {pages,M}=await buildReport();const {blob,previews}=await renderPdf(pages);
+  const name=`דוח שטח - ${M.t.label} - ${S.sub.replace(/[\\/:*?"<>|]/g,'-')}${M.stream?' - '+M.stream.replace(/"/g,''):''} - ${M.id}.pdf`;
+  lastReport={blob,name,M,meta:summaryMeta(M)};$('rpt').innerHTML='';
+  $('prevPages').innerHTML=previews.map(u=>`<img class="prev" src="${u}">`).join('');
+  $('rptStatus').innerHTML=`<div class="status info">${esc(name)} · ${(blob.size/1024/1024).toFixed(1)} MB · ${previews.length} עמ'</div>`;
+  $('btnSend').disabled=false;$('btnSend').style.display=settings.hook?'':'none';
+  if(!settings.hook)$('rptStatus').innerHTML+=`<div class="status info">שליחה אוטומטית ותיוק לא הוגדרו (⚙️). אפשר לשתף את ה-PDF או לפתוח מייל.</div>`;
+  $('mdReport').classList.add('open');}
+ catch(e){console.error(e);toast('שגיאה בהפקת הדו"ח: '+e.message,4000);}
+ finally{btn.disabled=false;btn.innerHTML='📄 הפק דו"ח';}};
+function summaryMeta(M){return {id:M.id,date:fmtDate(S.when||M.d),type:M.t.label,subject:S.sub,reporter:S.reporter,project:S.project,stream:M.stream,muni:M.muni,itm_x:Math.round(M.itm.x),itm_y:Math.round(M.itm.y),lat:+M.c[0].toFixed(6),lon:+M.c[1].toFixed(6),parcels:M.parcels,geometry:M.geo,measure:M.measure,photos:S.photos.length,description:S.autoText,notes:S.freeText||'',coords:S.coords};}
+function mailSubject(){const M=lastReport.M;return `${M.t.title}: ${S.sub}${M.stream?' – '+M.stream:''} – ${fmtDate(S.when||M.d)}`;}
+function mailBody(html){const m=lastReport.meta;const rows=[['תאריך',m.date],['מדווח',m.reporter],['סוג',m.type+' – '+m.subject],['נחל',m.stream],['רשות מקומית',m.muni],['נ.צ. ITM',`${m.itm_x} / ${m.itm_y}`],['גוש/חלקה',m.parcels],['תיאור',m.description]].filter(r=>r[1]);
+ if(html)return `<div dir="rtl" style="font-family:Arial">${rows.map(r=>`<b>${esc(r[0])}:</b> ${esc(r[1])}<br>`).join('')}<br>מצורף הדו"ח המלא (PDF), כולל מפה ותמונות.<br><a href="https://www.google.com/maps?q=${m.lat},${m.lon}">פתיחת המיקום במפה</a></div>`;
+ return rows.map(r=>r[0]+': '+r[1]).join('\n')+`\nמיקום: https://www.google.com/maps?q=${m.lat},${m.lon}`;}
+function blobToB64(b){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b);});}
+async function postHook(payload){const r=await fetch(settings.hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok)throw new Error('HTTP '+r.status);return r;}
+$('btnSend').onclick=async()=>{if(!lastReport)return;const b=$('btnSend');b.disabled=true;b.innerHTML='<span class="spinner"></span> שולח…';
+ const payload={fileName:lastReport.name,subject:mailSubject(),to:settings.to.split(/[,;]\s*/).filter(Boolean).join(';'),bodyHtml:mailBody(true),meta:lastReport.meta,pdfBase64:await blobToB64(lastReport.blob)};
+ try{await postHook(payload);$('rptStatus').innerHTML+=`<div class="status ok">✓ הדו"ח הועבר לשליחה אל ${esc(settings.to)} ולתיוק בתיקיית "דוחות ומעקב".</div>`;b.innerHTML='✓ נשלח';}
+ catch(e){await DB.outPut({id:Date.now(),payload,name:lastReport.name,created:new Date().toISOString()});refreshOutbox();
+  $('rptStatus').innerHTML+=`<div class="status err">השליחה נכשלה (${esc(e.message)}). הדו"ח נשמר במכשיר וישלח שוב מכפתור 📤 כשתהיה קליטה.</div>`;b.disabled=false;b.innerHTML='✉️ שלח ותייק';}};
+$('btnShare').onclick=async()=>{if(!lastReport)return;const f=new File([lastReport.blob],lastReport.name,{type:'application/pdf'});
+ if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:mailSubject(),text:mailBody(false)});return;}catch(e){if(e.name==='AbortError')return;}}
+ const a=document.createElement('a');a.href=URL.createObjectURL(lastReport.blob);a.download=lastReport.name;document.body.appendChild(a);a.click();a.remove();toast('הקובץ הורד למכשיר');};
+$('btnMail').onclick=()=>{if(!lastReport)return;location.href=`mailto:${settings.to.replace(/\s/g,'')}?subject=${encodeURIComponent(mailSubject())}&body=${encodeURIComponent(mailBody(false)+'\n\n(יש לצרף את קובץ ה-PDF של הדו"ח)')}`;};
+$('btnClose').onclick=()=>$('mdReport').classList.remove('open');
+$('btnDoneNew').onclick=()=>{if(confirm('לסגור ולהתחיל דיווח חדש? הנתונים הנוכחיים יימחקו מהטופס.')){$('mdReport').classList.remove('open');resetAll();}};
+
+/* ================= outbox ================= */
+async function refreshOutbox(){const all=(await DB.outAll())||[];$('btnOutbox').style.display=all.length?'':'none';$('outboxN').textContent=all.length;return all;}
+$('btnOutbox').onclick=async()=>{const all=await refreshOutbox();$('outboxList').innerHTML=all.map(o=>`<div class="status info">${esc(o.name)}<br><span class="mut">${fmtDate(o.created)}</span></div>`).join('')||'<div class="mut">אין דוחות ממתינים.</div>';$('mdOutbox').classList.add('open');};
+$('btnRetry').onclick=async()=>{if(!settings.hook){toast('לא הוגדרה כתובת שליחה');return;}const all=await refreshOutbox();let ok=0;for(const o of all){try{await postHook(o.payload);await DB.outDel(o.id);ok++;}catch(e){}}
+ const left=(await refreshOutbox()).length;toast(left?`נשלחו ${ok}, נותרו ${left}`:`כל הדוחות נשלחו (${ok})`);if(!left)$('mdOutbox').classList.remove('open');else $('btnOutbox').click();};
+$('btnCloseOut').onclick=()=>$('mdOutbox').classList.remove('open');
+window.addEventListener('online',async()=>{if(settings.hook&&((await DB.outAll())||[]).length)$('btnRetry').click();});
+
+/* ================= settings ================= */
+$('btnSettings').onclick=()=>{$('setName').value=settings.name;$('setTo').value=settings.to;$('setHook').value=settings.hook;$('hookTest').textContent='';$('mdSettings').classList.add('open');};
+$('btnCloseSet').onclick=()=>$('mdSettings').classList.remove('open');
+$('btnSaveSet').onclick=()=>{settings.name=$('setName').value.trim();settings.to=$('setTo').value.trim()||DEFAULT_TO;settings.hook=$('setHook').value.trim();saveSettingsLS();if(!S.reporter&&settings.name){S.reporter=settings.name;$('reporter').value=S.reporter;}$('mdSettings').classList.remove('open');toast('ההגדרות נשמרו');};
+$('btnTestHook').onclick=async()=>{const u=$('setHook').value.trim();if(!u){$('hookTest').textContent='הזן כתובת';return;}$('hookTest').innerHTML='<span class="spinner"></span>';
+ try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({test:true})});$('hookTest').textContent=r.ok?'✓ החיבור תקין':'שגיאה '+r.status;}catch(e){$('hookTest').textContent='אין חיבור: '+e.message;}};
+
+/* ================= init ================= */
+function hydrate(){renderType();renderAuto();renderLocBtns();drawGeom();renderLocInfo();renderStreamSel();renderPhotos();
+ $('freeText').value=S.freeText||'';$('reporter').value=S.reporter||'';$('when').value=S.when||'';$('project').value=S.project||'';
+ if(S.autoText){$('autoText').value=S.autoText;}validate();if(S.coords.length)fitGeom();}
+(async()=>{$('hdrLogo').innerHTML=LOGO_SVG.replace('<svg','<svg class="lg"');await DB.open();
+ try{const d=await DB.get('draft');if(d&&typeof d==='object')Object.assign(S,newState(),d);}catch(e){}
+ if(!S.reporter)S.reporter=settings.name;if(!S.when)S.when=nowLocal();S.lookup.loading=false;hydrate();refreshOutbox();
+ if(geomValid()&&!S.lookup.parcels.length)doLookup();})();
+</script>
+</body>
+</html>
