@@ -51,6 +51,7 @@ main{max-width:760px;margin:0 auto;padding:12px 12px 120px}
 .btn.pri{background:var(--blue);color:#fff}
 .btn.grn{background:var(--green);color:#fff}
 .btn.red{background:var(--red);color:#fff}
+.btn.wa{background:#25D366;color:#fff}
 .btn.wide{flex:1}
 .btn:disabled{opacity:.45}
 .btn.rec{background:var(--red);color:#fff;animation:pulse 1.4s infinite}
@@ -125,7 +126,6 @@ table.r-info td.k{background:#eef5f9;font-weight:700;color:#0A699A;width:118px;w
 <header class="top">
   <span id="hdrLogo"></span>
   <h1>יומן שטח<small>תיעוד עבודות · ניטור · מפגעים</small></h1>
-  <button class="iconbtn" id="btnOutbox" title="דוחות שממתינים לשליחה" style="display:none">📤<span class="badge" id="outboxN">0</span></button>
   <button class="iconbtn" id="btnSettings" title="הגדרות">⚙️</button>
 </header>
 
@@ -215,12 +215,14 @@ table.r-info td.k{background:#eef5f9;font-weight:700;color:#0A699A;width:118px;w
   <div id="rptStatus"></div>
   <div class="prevpages" id="prevPages"></div>
   <div class="row">
-    <button class="btn pri wide" id="btnSend">✉️ שלח ותייק</button>
+    <button class="btn wa wide" id="btnWa">🟢 שלח PDF ב-WhatsApp</button>
+    <button class="btn pri wide" id="btnMail">✉️ שלח PDF במייל</button>
   </div>
   <div class="row">
-    <button class="btn wide" id="btnShare">📲 שתף / הורד PDF</button>
-    <button class="btn wide" id="btnMail">📧 פתח מייל</button>
+    <button class="btn wide" id="btnWaText">💬 סיכום טקסט ל-WhatsApp</button>
+    <button class="btn wide" id="btnSave">💾 שמור PDF בטלפון</button>
   </div>
+  <div class="mut" id="shareHint" style="margin-top:6px"></div>
   <div class="row">
     <button class="btn wide" id="btnClose">חזרה לעריכה</button>
     <button class="btn red wide" id="btnDoneNew">דיווח חדש</button>
@@ -232,17 +234,8 @@ table.r-info td.k{background:#eef5f9;font-weight:700;color:#0A699A;width:118px;w
   <h3>הגדרות</h3>
   <label class="field"><span>שם המדווח (ברירת מחדל)</span><input type="text" id="setName"></label>
   <label class="field"><span>נמענים (מופרדים בפסיק)</span><input type="text" id="setTo" dir="ltr"></label>
-  <label class="field"><span>כתובת זרימת Power Automate (שליחה ותיוק)</span><input type="url" id="setHook" dir="ltr" placeholder="https://…"></label>
-  <div class="mut">הזרימה מקבלת את הדו"ח, שולחת אותו לנמענים ושומרת אותו בתיקייה <b>הנדסה › תחזוקה › פיקוח › דוחות ומעקב</b>. בלי כתובת — הדו"ח נשמר במכשיר ונשלח דרך תפריט השיתוף.</div>
-  <div class="row"><button class="btn" id="btnTestHook">בדיקת חיבור</button><span id="hookTest" class="mut" style="align-self:center"></span></div>
+  <div class="mut">הנמענים מופיעים בהודעת השליחה. את הדו"ח יש לתייק בתיקייה <b>הנדסה › תחזוקה › פיקוח › דוחות ומעקב</b>.</div>
   <div class="row"><button class="btn pri wide" id="btnSaveSet">שמור</button><button class="btn wide" id="btnCloseSet">ביטול</button></div>
-</div></div>
-
-<!-- outbox modal -->
-<div class="modal" id="mdOutbox"><div class="sheet">
-  <h3>דוחות שממתינים לשליחה</h3>
-  <div id="outboxList"></div>
-  <div class="row"><button class="btn pri wide" id="btnRetry">שלח שוב את כולם</button><button class="btn wide" id="btnCloseOut">סגור</button></div>
 </div></div>
 
 <div class="toast" id="toast"></div>
@@ -313,7 +306,7 @@ const EXTRAS = {
 const S = newState();
 function newState(){return {type:null,sub:null,geomType:'point',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
 let settings = loadSettings();
-function loadSettings(){try{return Object.assign({name:'',to:DEFAULT_TO,hook:''},JSON.parse(localStorage.getItem('fl_settings')||'{}'))}catch(e){return {name:'',to:DEFAULT_TO,hook:''}}}
+function loadSettings(){try{return Object.assign({name:'',to:DEFAULT_TO},JSON.parse(localStorage.getItem('fl_settings')||'{}'))}catch(e){return {name:'',to:DEFAULT_TO}}}
 function saveSettingsLS(){try{localStorage.setItem('fl_settings',JSON.stringify(settings))}catch(e){}}
 
 /* ================= IndexedDB ================= */
@@ -444,7 +437,7 @@ async function doLookup(){const seq=++lookupSeq;const wkt=geomWKT3857();S.lookup
  const [par,mun,str]=await Promise.allSettled([
   wfs('parcel_all',`INTERSECTS(shape,${wkt})`,'gush_num,gush_suffix,parcel',60),
   wfs('regional_authorities',`INTERSECTS(shape,${wkt})`,'muni_heb',5),
-  wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,${S.geomType==='point'?wkt:`POINT(${cm[0]} ${cm[1]})`},${S.geomType==='point'?350:600},meters)`,'fname,strm_order',40)]);
+  wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,${S.geomType==='point'?wkt:`POINT(${cm[0]} ${cm[1]})`},${S.geomType==='point'?500:700},meters)`,'fname,strm_order',40)]);
  if(seq!==lookupSeq)return;
  const L={parcels:[],muni:[],streams:[],loading:false,err:false};
  if(par.status==='fulfilled')L.parcels=par.value.map(f=>f.properties).filter(p=>p.gush_num);else L.err=true;
@@ -547,7 +540,7 @@ async function buildReport(){const M=reportMeta();const host=$('rpt');host.inner
  rows.push(['גוש / חלקה',M.parcels||'לא אותר']);
  rows.push(['גיאומטריה',M.geo+(M.measure?' · '+M.measure:'')+(S.acc?` · דיוק GPS ±${Math.round(S.acc)} מ'`:'')+(S.src?` · ${S.src}`:'')]);
  B(`<table class="r-info">${rows.map(r=>`<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`);
- B(`<img class="r-map" src="${mapUrl}"><div class="r-cap">מפת מיקום — ${esc(M.geo)}${M.parcels?' · '+esc(M.parcels):''}</div>`);
+ B(`<img class="r-map" src="${mapUrl}"><div class="r-cap">מפת מיקום — ${esc(M.geo)}${M.measure?' · '+esc(M.measure):''}</div>`);
  B(`<div class="r-h">תיאור</div>`);
  (S.autoText||'').split(/\n+/).filter(Boolean).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));
  if((S.freeText||'').trim()){B(`<div class="r-h">הערות המדווח</div>`);S.freeText.trim().split(/\n+/).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));}
@@ -573,53 +566,42 @@ $('btnMake').onclick=async()=>{const m=missing();if(m.length){toast('חסר: '+m
   const name=`דוח שטח - ${M.t.label} - ${S.sub.replace(/[\\/:*?"<>|]/g,'-')}${M.stream?' - '+M.stream.replace(/"/g,''):''} - ${M.id}.pdf`;
   lastReport={blob,name,M,meta:summaryMeta(M)};$('rpt').innerHTML='';
   $('prevPages').innerHTML=previews.map(u=>`<img class="prev" src="${u}">`).join('');
-  $('rptStatus').innerHTML=`<div class="status info">${esc(name)} · ${(blob.size/1024/1024).toFixed(1)} MB · ${previews.length} עמ'</div>`;
-  $('btnSend').disabled=false;$('btnSend').style.display=settings.hook?'':'none';
-  if(!settings.hook)$('rptStatus').innerHTML+=`<div class="status info">שליחה אוטומטית ותיוק לא הוגדרו (⚙️). אפשר לשתף את ה-PDF או לפתוח מייל.</div>`;
+  $('rptStatus').innerHTML=`<div class="status info"><bdi dir="rtl">${esc(name)}</bdi><br><span class="mut">${previews.length} עמודים · ${(blob.size/1024/1024).toFixed(1)} MB</span></div>`;
+  const canFiles=canShareFile();$('shareHint').innerHTML=canFiles?`בלחיצה על "שלח" ייפתח תפריט השיתוף של הטלפון — בחר WhatsApp או אפליקציית המייל. הקובץ מצורף אוטומטית.`:`הדפדפן הזה לא מצרף קבצים לשיתוף: הקובץ יישמר בטלפון ותצטרך לצרף אותו ידנית.`;
   $('mdReport').classList.add('open');}
  catch(e){console.error(e);toast('שגיאה בהפקת הדו"ח: '+e.message,4000);}
  finally{btn.disabled=false;btn.innerHTML='📄 הפק דו"ח';}};
 function summaryMeta(M){return {id:M.id,date:fmtDate(S.when||M.d),type:M.t.label,subject:S.sub,reporter:S.reporter,project:S.project,stream:M.stream,muni:M.muni,itm_x:Math.round(M.itm.x),itm_y:Math.round(M.itm.y),lat:+M.c[0].toFixed(6),lon:+M.c[1].toFixed(6),parcels:M.parcels,geometry:M.geo,measure:M.measure,photos:S.photos.length,description:S.autoText,notes:S.freeText||'',coords:S.coords};}
 function mailSubject(){const M=lastReport.M;return `${M.t.title}: ${S.sub}${M.stream?' – '+M.stream:''} – ${fmtDate(S.when||M.d)}`;}
-function mailBody(html){const m=lastReport.meta;const rows=[['תאריך',m.date],['מדווח',m.reporter],['סוג',m.type+' – '+m.subject],['נחל',m.stream],['רשות מקומית',m.muni],['נ.צ. ITM',`${m.itm_x} / ${m.itm_y}`],['גוש/חלקה',m.parcels],['תיאור',m.description]].filter(r=>r[1]);
+function mailBody(html){const m=lastReport.meta;const rows=[['תאריך',m.date],['מדווח',m.reporter],['סוג',m.type+' – '+m.subject],['נחל',m.stream],['רשות מקומית',m.muni],['נ.צ. ITM',`${m.itm_x} / ${m.itm_y}`],['גוש/חלקה',m.parcels],['תיאור',m.description],['הערות',m.notes]].filter(r=>r[1]);
  if(html)return `<div dir="rtl" style="font-family:Arial">${rows.map(r=>`<b>${esc(r[0])}:</b> ${esc(r[1])}<br>`).join('')}<br>מצורף הדו"ח המלא (PDF), כולל מפה ותמונות.<br><a href="https://www.google.com/maps?q=${m.lat},${m.lon}">פתיחת המיקום במפה</a></div>`;
  return rows.map(r=>r[0]+': '+r[1]).join('\n')+`\nמיקום: https://www.google.com/maps?q=${m.lat},${m.lon}`;}
-function blobToB64(b){return new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result.split(',')[1]);fr.readAsDataURL(b);});}
-async function postHook(payload){const r=await fetch(settings.hook,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});if(!r.ok)throw new Error('HTTP '+r.status);return r;}
-$('btnSend').onclick=async()=>{if(!lastReport)return;const b=$('btnSend');b.disabled=true;b.innerHTML='<span class="spinner"></span> שולח…';
- const payload={fileName:lastReport.name,subject:mailSubject(),to:settings.to.split(/[,;]\s*/).filter(Boolean).join(';'),bodyHtml:mailBody(true),meta:lastReport.meta,pdfBase64:await blobToB64(lastReport.blob)};
- try{await postHook(payload);$('rptStatus').innerHTML+=`<div class="status ok">✓ הדו"ח הועבר לשליחה אל ${esc(settings.to)} ולתיוק בתיקיית "דוחות ומעקב".</div>`;b.innerHTML='✓ נשלח';}
- catch(e){await DB.outPut({id:Date.now(),payload,name:lastReport.name,created:new Date().toISOString()});refreshOutbox();
-  $('rptStatus').innerHTML+=`<div class="status err">השליחה נכשלה (${esc(e.message)}). הדו"ח נשמר במכשיר וישלח שוב מכפתור 📤 כשתהיה קליטה.</div>`;b.disabled=false;b.innerHTML='✉️ שלח ותייק';}};
-$('btnShare').onclick=async()=>{if(!lastReport)return;const f=new File([lastReport.blob],lastReport.name,{type:'application/pdf'});
- if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:mailSubject(),text:mailBody(false)});return;}catch(e){if(e.name==='AbortError')return;}}
- const a=document.createElement('a');a.href=URL.createObjectURL(lastReport.blob);a.download=lastReport.name;document.body.appendChild(a);a.click();a.remove();toast('הקובץ הורד למכשיר');};
-$('btnMail').onclick=()=>{if(!lastReport)return;location.href=`mailto:${settings.to.replace(/\s/g,'')}?subject=${encodeURIComponent(mailSubject())}&body=${encodeURIComponent(mailBody(false)+'\n\n(יש לצרף את קובץ ה-PDF של הדו"ח)')}`;};
+function pdfFile(){return new File([lastReport.blob],lastReport.name,{type:'application/pdf'});}
+function canShareFile(){try{return !!(navigator.canShare&&navigator.canShare({files:[new File([new Blob(['x'])],'t.pdf',{type:'application/pdf'})]}));}catch(e){return false;}}
+function savePdf(){const a=document.createElement('a');a.href=URL.createObjectURL(lastReport.blob);a.download=lastReport.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);}
+async function sharePdf(title,text){if(canShareFile()){try{await navigator.share({files:[pdfFile()],title,text});return 'shared';}catch(e){if(e.name==='AbortError')return 'abort';}}savePdf();return 'saved';}
+function waText(){return `*${mailSubject()}*\n`+mailBody(false);}
+$('btnWa').onclick=async()=>{if(!lastReport)return;const r=await sharePdf(mailSubject(),waText());
+ if(r==='saved'){toast('הקובץ נשמר בטלפון — צרף אותו בהודעת WhatsApp',4000);setTimeout(()=>window.open('https://wa.me/?text='+encodeURIComponent(waText()),'_blank'),600);}};
+$('btnMail').onclick=async()=>{if(!lastReport)return;const txt=`אל: ${settings.to}\n\n`+mailBody(false);const r=await sharePdf(mailSubject(),txt);
+ if(r==='saved'){toast('הקובץ נשמר בטלפון — צרף אותו למייל',4000);setTimeout(()=>{location.href=`mailto:${settings.to.replace(/\s/g,'')}?subject=${encodeURIComponent(mailSubject())}&body=${encodeURIComponent(mailBody(false)+'\n\n(מצורף קובץ ה-PDF של הדו"ח)')}`;},600);}
+ else if(r==='shared')toast('בחלון המייל הוסף את הנמענים: '+settings.to,5000);};
+$('btnWaText').onclick=()=>{if(!lastReport)return;window.open('https://wa.me/?text='+encodeURIComponent(waText()),'_blank');};
+$('btnSave').onclick=()=>{if(!lastReport)return;savePdf();toast('הקובץ נשמר בטלפון');};
 $('btnClose').onclick=()=>$('mdReport').classList.remove('open');
 $('btnDoneNew').onclick=()=>{if(confirm('לסגור ולהתחיל דיווח חדש? הנתונים הנוכחיים יימחקו מהטופס.')){$('mdReport').classList.remove('open');resetAll();}};
 
-/* ================= outbox ================= */
-async function refreshOutbox(){const all=(await DB.outAll())||[];$('btnOutbox').style.display=all.length?'':'none';$('outboxN').textContent=all.length;return all;}
-$('btnOutbox').onclick=async()=>{const all=await refreshOutbox();$('outboxList').innerHTML=all.map(o=>`<div class="status info">${esc(o.name)}<br><span class="mut">${fmtDate(o.created)}</span></div>`).join('')||'<div class="mut">אין דוחות ממתינים.</div>';$('mdOutbox').classList.add('open');};
-$('btnRetry').onclick=async()=>{if(!settings.hook){toast('לא הוגדרה כתובת שליחה');return;}const all=await refreshOutbox();let ok=0;for(const o of all){try{await postHook(o.payload);await DB.outDel(o.id);ok++;}catch(e){}}
- const left=(await refreshOutbox()).length;toast(left?`נשלחו ${ok}, נותרו ${left}`:`כל הדוחות נשלחו (${ok})`);if(!left)$('mdOutbox').classList.remove('open');else $('btnOutbox').click();};
-$('btnCloseOut').onclick=()=>$('mdOutbox').classList.remove('open');
-window.addEventListener('online',async()=>{if(settings.hook&&((await DB.outAll())||[]).length)$('btnRetry').click();});
-
 /* ================= settings ================= */
-$('btnSettings').onclick=()=>{$('setName').value=settings.name;$('setTo').value=settings.to;$('setHook').value=settings.hook;$('hookTest').textContent='';$('mdSettings').classList.add('open');};
+$('btnSettings').onclick=()=>{$('setName').value=settings.name;$('setTo').value=settings.to;$('mdSettings').classList.add('open');};
 $('btnCloseSet').onclick=()=>$('mdSettings').classList.remove('open');
-$('btnSaveSet').onclick=()=>{settings.name=$('setName').value.trim();settings.to=$('setTo').value.trim()||DEFAULT_TO;settings.hook=$('setHook').value.trim();saveSettingsLS();if(!S.reporter&&settings.name){S.reporter=settings.name;$('reporter').value=S.reporter;}$('mdSettings').classList.remove('open');toast('ההגדרות נשמרו');};
-$('btnTestHook').onclick=async()=>{const u=$('setHook').value.trim();if(!u){$('hookTest').textContent='הזן כתובת';return;}$('hookTest').innerHTML='<span class="spinner"></span>';
- try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({test:true})});$('hookTest').textContent=r.ok?'✓ החיבור תקין':'שגיאה '+r.status;}catch(e){$('hookTest').textContent='אין חיבור: '+e.message;}};
-
+$('btnSaveSet').onclick=()=>{settings.name=$('setName').value.trim();settings.to=$('setTo').value.trim()||DEFAULT_TO;saveSettingsLS();if(!S.reporter&&settings.name){S.reporter=settings.name;$('reporter').value=S.reporter;}$('mdSettings').classList.remove('open');toast('ההגדרות נשמרו');};
 /* ================= init ================= */
 function hydrate(){renderType();renderAuto();renderLocBtns();drawGeom();renderLocInfo();renderStreamSel();renderPhotos();
  $('freeText').value=S.freeText||'';$('reporter').value=S.reporter||'';$('when').value=S.when||'';$('project').value=S.project||'';
  if(S.autoText){$('autoText').value=S.autoText;}validate();if(S.coords.length)fitGeom();}
 (async()=>{$('hdrLogo').innerHTML=LOGO_SVG.replace('<svg','<svg class="lg"');await DB.open();
  try{const d=await DB.get('draft');if(d&&typeof d==='object')Object.assign(S,newState(),d);}catch(e){}
- if(!S.reporter)S.reporter=settings.name;if(!S.when)S.when=nowLocal();S.lookup.loading=false;hydrate();refreshOutbox();
+ if(!S.reporter)S.reporter=settings.name;if(!S.when)S.when=nowLocal();S.lookup.loading=false;hydrate();
  if(geomValid()&&!S.lookup.parcels.length)doLookup();})();
 </script>
 </body>
