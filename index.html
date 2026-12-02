@@ -56,6 +56,11 @@ main{max-width:760px;margin:0 auto;padding:12px 12px 120px}
 .btn:disabled{opacity:.45}
 .btn.rec{background:var(--red);color:#fff;animation:pulse 1.4s infinite}
 @keyframes pulse{50%{opacity:.7}}
+.trk{margin-top:10px;background:#fdecea;border-radius:12px;padding:10px 12px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:15px}
+.trk b{font-size:20px;color:var(--ink)}
+.trk .lb{display:block;font-size:12.5px;color:var(--mut)}
+.trk.paused{background:#fff4e0}
+.modeseg{margin-top:10px}
 .locinfo{margin-top:10px;background:var(--bg);border-radius:12px;padding:10px 12px;font-size:15px;line-height:1.55}
 .locinfo b{color:var(--blue)}
 .locinfo .gps{font-size:13.5px;color:var(--mut)}
@@ -153,7 +158,9 @@ table.r-info td.k{background:#eef5f9;font-weight:700;color:#0A699A;width:118px;w
       <button data-g="polygon">⬠ פוליגון</button>
     </div>
     <div id="map"></div>
+    <div id="modeWrap"></div>
     <div class="row" id="locBtns"></div>
+    <div id="trkPanel"></div>
     <div class="mut" id="locHint" style="margin-top:6px"></div>
     <div class="locinfo" id="locInfo">טרם נקבע מיקום.</div>
     <label class="field"><span>נחל</span>
@@ -304,7 +311,7 @@ const EXTRAS = {
 
 /* ================= state ================= */
 const S = newState();
-function newState(){return {type:null,sub:null,geomType:'point',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
+function newState(){return {type:null,sub:null,geomType:'point',trackMode:'walk',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
 let settings = loadSettings();
 function loadSettings(){try{return Object.assign({name:'',to:DEFAULT_TO},JSON.parse(localStorage.getItem('fl_settings')||'{}'))}catch(e){return {name:'',to:DEFAULT_TO}}}
 function saveSettingsLS(){try{localStorage.setItem('fl_settings',JSON.stringify(settings))}catch(e){}}
@@ -378,10 +385,12 @@ document.querySelectorAll('#geomSeg button').forEach(b=>b.onclick=()=>{if(tracki
 function renderLocBtns(){document.querySelectorAll('#geomSeg button').forEach(b=>b.classList.toggle('on',b.dataset.g===S.geomType));
  const r=$('locBtns');
  if(S.geomType==='point'){r.innerHTML=`<button class="btn pri wide" id="bGps">📍 המיקום שלי</button><button class="btn" id="bClr">🗑️</button>`;$('locHint').textContent='לחיצה על "המיקום שלי" לוקחת את נקודת ה-GPS. אפשר גם להקיש על המפה או לגרור את הסמן לתיקון.';}
- else{r.innerHTML=`<button class="btn ${tracking?'rec':'pri'} wide" id="bTrack">${tracking?'⏹ עצור הקלטה':'⏺ הקלט מסלול בהליכה'}</button><button class="btn wide" id="bGps">➕ נקודה מה-GPS</button><button class="btn" id="bUndo">↶</button><button class="btn" id="bClr">🗑️</button>`;
-  $('locHint').textContent=(S.geomType==='line'?'קו':'פוליגון')+': הקלט מסלול תוך כדי הליכה, הוסף קודקודים מה-GPS בכל פינה, או הקש על המפה כדי להוסיף נקודות.';
-  $('bTrack').onclick=()=>tracking?stopTrack():startTrack();$('bUndo').onclick=()=>{S.coords.pop();geomChanged();};}
- $('bGps').onclick=gpsFix;$('bClr').onclick=()=>{if(tracking)stopTrack();S.coords=[];S.acc=null;S.src=null;geomChanged();};}
+ else{r.innerHTML=`<button class="btn ${tracking?'rec':'pri'} wide" id="bTrack">${tracking?'⏹ עצור הקלטה':(S.trackMode==='drive'?'⏺ הקלט מסלול בנסיעה':'⏺ הקלט מסלול בהליכה')}</button><button class="btn wide" id="bGps">➕ נקודה מה-GPS</button><button class="btn" id="bUndo">↶</button><button class="btn" id="bClr">🗑️</button>`;
+  $('locHint').textContent=(S.geomType==='line'?'קו':'פוליגון')+': בחר הליכה או נסיעה והקלט את המסלול, הוסף קודקודים מה-GPS בכל פינה, או הקש על המפה כדי להוסיף נקודות.';
+  $('bTrack').onclick=()=>tracking?stopTrack():startTrack();$('bUndo').onclick=()=>{S.coords.pop();geomChanged();};
+  if(tracking){$('bGps').outerHTML=`<button class="btn wide" id="bPause">${trkPaused?'▶ המשך':'⏸ השהה'}</button>`;$('bPause').onclick=()=>{trkPaused=!trkPaused;renderLocBtns();renderTrk();};$('bUndo').style.display='none';}}
+ renderMode();
+ if($('bGps'))$('bGps').onclick=gpsFix;$('bClr').onclick=()=>{if(tracking)stopTrack();S.coords=[];S.acc=null;S.src=null;geomChanged();};}
 
 function drawGeom(){gLayer.clearLayers();const c=S.coords;if(!c.length)return;
  if(S.geomType==='point'){const m=L.marker(c[0],{draggable:true}).addTo(gLayer);m.on('dragend',()=>{const ll=m.getLatLng();S.coords=[[ll.lat,ll.lng]];S.src='תיקון ידני במפה';S.acc=null;geomChanged(false);});
@@ -414,17 +423,42 @@ function gpsFix(){if(!navigator.geolocation){toast('המכשיר לא תומך �
    if(best.coords.accuracy<=8||Date.now()-t0>12000)finish();},err=>{if(!best){navigator.geolocation.clearWatch(wid);gpsBusy=false;btn.innerHTML=orig;toast(err.code===1?'אין הרשאת מיקום — אשר גישה למיקום בהגדרות הדפדפן':'שגיאת GPS: '+err.message,4000);}},{enableHighAccuracy:true,maximumAge:0,timeout:20000});
  setTimeout(()=>{if(gpsBusy)finish();},15000);}
 
-let tracking=false,trackWid=null,wakeLock=null;
-async function startTrack(){if(!navigator.geolocation){toast('המכשיר לא תומך באיתור מיקום');return;}tracking=true;renderLocBtns();S.src='הקלטת מסלול GPS';
+function renderMode(){const w=$('modeWrap');if(S.geomType==='point'){w.innerHTML='';return;}
+ w.innerHTML=`<div class="seg modeseg">${[['walk','🚶 הליכה'],['drive','🚗 נסיעה']].map(([k,l])=>`<button data-m="${k}" class="${S.trackMode===k?'on':''}" ${tracking?'disabled':''}>${l}</button>`).join('')}</div>`;
+ w.querySelectorAll('button').forEach(b=>b.onclick=()=>{if(tracking)return;S.trackMode=b.dataset.m;renderLocBtns();saveDraft();});}
+const TRK={walk:{minD:5,maxAcc:30,accK:.6,tol:2,label:'הליכה'},drive:{minD:20,maxAcc:50,accK:.5,tol:5,label:'נסיעה'}};
+let tracking=false,trackWid=null,wakeLock=null,trkPaused=false,trkT0=0,trkPausedMs=0,trkPauseAt=0,trkSpeed=null,trkAccs=[],trkLastFix=0,trkTimer=null;
+function pathLen(){let L=0;for(let i=1;i<S.coords.length;i++)L+=distM(S.coords[i-1],S.coords[i]);return L;}
+function fmtDur(ms){const s=Math.floor(ms/1000);return `${Math.floor(s/60)}:${pad(s%60)}`;}
+function renderTrk(){const el=$('trkPanel');if(!tracking){el.innerHTML='';return;}
+ if(trkPaused&&!trkPauseAt)trkPauseAt=Date.now();if(!trkPaused&&trkPauseAt){trkPausedMs+=Date.now()-trkPauseAt;trkPauseAt=0;}
+ const el_ms=Date.now()-trkT0-trkPausedMs-(trkPauseAt?Date.now()-trkPauseAt:0);const stale=Date.now()-trkLastFix>15000;
+ el.innerHTML=`<div class="trk ${trkPaused?'paused':''}"><span>${trkPaused?'⏸ מושהה':'⏺ מקליט · '+TRK[S.trackMode].label}</span>
+  <span><span class="lb">מרחק</span><b>${fmtLen(pathLen())}</b></span><span><span class="lb">זמן</span><b>${fmtDur(el_ms)}</b></span>
+  <span><span class="lb">מהירות</span><b>${trkSpeed!=null?Math.round(trkSpeed*3.6)+' קמ"ש':'—'}</b></span><span><span class="lb">נקודות</span><b>${S.coords.length}</b></span>
+  ${stale?'<span style="color:var(--red);font-weight:700">אין קליטת GPS</span>':''}</div>`;}
+async function startTrack(){if(!navigator.geolocation){toast('המכשיר לא תומך באיתור מיקום');return;}
+ const cfg=TRK[S.trackMode];tracking=true;trkPaused=false;trkT0=Date.now();trkPausedMs=0;trkPauseAt=0;trkSpeed=null;trkAccs=[];trkLastFix=Date.now();
+ renderLocBtns();S.src='הקלטת מסלול GPS ב'+cfg.label;
  try{if('wakeLock' in navigator)wakeLock=await navigator.wakeLock.request('screen');}catch(e){}
- toast('ההקלטה פעילה — השאר את המסך דולק בזמן ההליכה',3500);
- trackWid=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude],a=pos.coords.accuracy;
+ toast(S.trackMode==='drive'?'ההקלטה פעילה — השאר את המסך דולק. אל תפעיל את הטלפון בזמן נהיגה':'ההקלטה פעילה — השאר את המסך דולק בזמן ההליכה',4000);
+ trkTimer=setInterval(renderTrk,1000);renderTrk();let prev=null;
+ trackWid=navigator.geolocation.watchPosition(pos=>{const p=[pos.coords.latitude,pos.coords.longitude],a=pos.coords.accuracy;trkLastFix=Date.now();
+  if(pos.coords.speed!=null&&!isNaN(pos.coords.speed))trkSpeed=pos.coords.speed;else if(prev){const dt=(pos.timestamp-prev.t)/1000;if(dt>0)trkSpeed=distM(prev.p,p)/dt;}prev={p,t:pos.timestamp};
   if(!meMarker){meMarker=L.circleMarker(p,{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).addTo(map);}else meMarker.setLatLng(p);
-  map.panTo(p,{animate:true});
-  if(a>35)return;const last=S.coords[S.coords.length-1];if(!last||distM(last,p)>=Math.max(5,a*0.6)){S.coords.push(p);S.acc=S.acc?Math.max(S.acc,a):a;geomChanged(false);}
- },err=>{toast('שגיאת GPS: '+err.message);},{enableHighAccuracy:true,maximumAge:0,timeout:30000});}
-function stopTrack(){tracking=false;if(trackWid!==null)navigator.geolocation.clearWatch(trackWid);trackWid=null;if(meMarker){map.removeLayer(meMarker);meMarker=null;}
- try{wakeLock&&wakeLock.release();}catch(e){}wakeLock=null;renderLocBtns();geomChanged();}
+  if(map.getZoom()<16)map.setView(p,17);else if(!map.getBounds().pad(-0.2).contains(p))map.panTo(p,{animate:true});
+  if(trkPaused||a>cfg.maxAcc)return;const last=S.coords[S.coords.length-1];
+  if(!last||distM(last,p)>=Math.max(cfg.minD,a*cfg.accK)){S.coords.push(p);trkAccs.push(a);const sa=[...trkAccs].sort((x,y)=>x-y);S.acc=sa[Math.floor(sa.length/2)];geomChanged(false);}
+ },err=>{if(err.code===1){toast('אין הרשאת מיקום — אשר גישה למיקום בהגדרות הדפדפן',4000);stopTrack();}},{enableHighAccuracy:true,maximumAge:0,timeout:30000});}
+function simplify(pts,tol){if(pts.length<3)return pts;const P=pts.map(q=>toITM(q[0],q[1]));const keep=new Array(pts.length).fill(false);keep[0]=keep[pts.length-1]=true;const st=[[0,pts.length-1]];
+ while(st.length){const [i,j]=st.pop();let md=0,mi=-1;const A=P[i],B=P[j],dx=B.x-A.x,dy=B.y-A.y,L2=dx*dx+dy*dy;
+  for(let k=i+1;k<j;k++){let d;if(!L2)d=Math.hypot(P[k].x-A.x,P[k].y-A.y);else{let u=((P[k].x-A.x)*dx+(P[k].y-A.y)*dy)/L2;u=Math.max(0,Math.min(1,u));d=Math.hypot(P[k].x-A.x-u*dx,P[k].y-A.y-u*dy);}if(d>md){md=d;mi=k;}}
+  if(md>tol){keep[mi]=true;st.push([i,mi],[mi,j]);}}
+ return pts.filter((_,k)=>keep[k]);}
+function stopTrack(){tracking=false;if(trackWid!==null)navigator.geolocation.clearWatch(trackWid);trackWid=null;clearInterval(trkTimer);trkTimer=null;if(meMarker){map.removeLayer(meMarker);meMarker=null;}
+ try{wakeLock&&wakeLock.release();}catch(e){}wakeLock=null;const n=S.coords.length;S.coords=simplify(S.coords,TRK[S.trackMode].tol);
+ renderLocBtns();renderTrk();geomChanged();if(n)toast(`ההקלטה הסתיימה: ${fmtLen(pathLen())}${n!==S.coords.length?` · ${S.coords.length} נקודות אחרי החלקה`:''}`,3500);}
+document.addEventListener('visibilitychange',async()=>{if(tracking&&document.visibilityState==='visible'){try{if('wakeLock' in navigator)wakeLock=await navigator.wakeLock.request('screen');}catch(e){}}});
 
 /* ---- GovMap lookups: parcels, local authority, stream ---- */
 function geomWKT3857(){const m=S.coords.map(c=>toMerc(c[0],c[1]).map(v=>v.toFixed(2)).join(' '));
