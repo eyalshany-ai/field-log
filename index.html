@@ -338,7 +338,7 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
     <div class="mut" style="margin-top:6px">הסינון לפי סוג, נושא, נחל וגורם מבצע נלקח ממסך המשימות.</div>
     <div class="kpis" id="dKpis" style="margin-top:10px"></div>
   </div>
-  <div class="card"><h2>מפת המשימות הפתוחות לפי סיווג</h2><div id="cmap"></div><div class="legend" id="cmapLegend"></div><div class="mut" style="margin-top:6px">כל המשימות הפתוחות, לפי הסינון במסך המשימות. כל סיווג (סוג ונושא) בצבע אחר.</div></div>
+  <div class="card"><h2>מפת המשימות הפתוחות לפי סיווג</h2><div id="cmap"></div><div class="legend" id="cmapLegend"></div><div class="mut" style="margin-top:6px">כל המשימות הפתוחות, לפי הסינון במסך המשימות: מפגעים בגווני אדום, ניטור בגווני ירוק ועבודות בגווני צהוב; לכל נושא גוון משלו.</div></div>
   <div class="card"><h2>לפי סוג וסטטוס</h2><div id="bkKind"></div></div>
   <div class="card"><h2>לפי נושא</h2><div id="bkSubj"></div></div>
   <div class="card"><h2>לפי נחל</h2><div id="bkStream"></div></div>
@@ -615,7 +615,7 @@ function streamsOverlay(m){const lg=L.layerGroup();let seq=0,tmr=null;const R=L.
    fs.forEach(f=>{const g=f.geometry;if(!g)return;const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];const nm=(f.properties.fname||'').trim();const o=f.properties.strm_order||1;
     parts.forEach(p=>{const ll=p.map(q=>fromMerc(q[0],q[1]));if(AUTH.ring&&!ll.some(q=>inAuth(q[0],q[1])))return;const pl=L.polyline(ll,{renderer:R,color:nm?'#1e88e5':'#4fc3f7',weight:nm?(o>=4?4:3):(o>=3?2.5:1.6),opacity:.9,interactive:!!nm});if(nm)pl.bindTooltip(nm,{sticky:true,className:'stream-tt',direction:'top'});pl.addTo(lg);});});}
   catch(e){console.warn('streams layer',e);}}
- function drawBoundary(){if(AUTH.ring)L.polygon(AUTH.ring,{renderer:R,color:'#ffd400',weight:2.5,dashArray:'8 6',fill:false,interactive:false}).addTo(lg);}
+ function drawBoundary(){if(AUTH.ring)L.polygon(AUTH.ring,{renderer:R,color:'#8e24aa',weight:3,dashArray:'10 7',fill:false,interactive:false}).addTo(lg);}
  m.on('moveend',()=>{clearTimeout(tmr);tmr=setTimeout(load,250);});setTimeout(load,400);m.on('overlayadd',e=>{if(e.layer===lg)load();});m.on('overlayremove',e=>{if(e.layer===lg)lg.clearLayers();});
  return lg;}
 const streamsMain=streamsOverlay(map);streamsMain.addTo(map);
@@ -715,12 +715,14 @@ function pathsDist(p,paths){let d=Infinity;for(const path of paths||[])for(let i
 function streamKey(n){return (n||'').replace(/^נחל\s+/,'').replace(/["'״׳`\s\-–]/g,'');}
 async function tama1Near(c,p,sc){for(const r of [5000,20000,60000]){const q=new URLSearchParams({geometry:`${c[1]},${c[0]}`,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',distance:r,units:'esriSRUnit_Meter',outFields:'NAME,MAVAT_NAME',returnGeometry:'true',outSR:'3857',maxAllowableOffset:'20',f:'json'});
   const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);let j;try{const res=await fetch(TAMA1_STREAMS+'?'+q,{signal:ctl.signal});if(!res.ok)throw new Error(res.status);j=await res.json();}finally{clearTimeout(to);}
-  if(j.error)throw new Error(j.error.message||'tama1');const out=(j.features||[]).filter(f=>(f.attributes.NAME||'').trim()).map(f=>({n:f.attributes.NAME.trim().replace(/^נחל\s+/,''),d:pathsDist(p,f.geometry&&f.geometry.paths)*sc,src:'תמ"א 1',cls:f.attributes.MAVAT_NAME||''}));
+  if(j.error)throw new Error(j.error.message||'tama1');const out=(j.features||[]).filter(f=>(f.attributes.NAME||'').trim()&&pathsInAuth(f.geometry&&f.geometry.paths)).map(f=>({n:f.attributes.NAME.trim().replace(/^נחל\s+/,''),d:pathsDist(p,f.geometry&&f.geometry.paths)*sc,src:'תמ"א 1',cls:f.attributes.MAVAT_NAME||''}));
   if(out.length)return out;}return [];}
 async function govmapNear(c,p,sc){for(const r of [800,3000]){const fs=await wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,POINT(${p[0].toFixed(2)} ${p[1].toFixed(2)}),${Math.round(r/sc)},meters)`,'fname,strm_order,shape',300);
-  const out=fs.map(f=>{const g=f.geometry||{};const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];return {n:f.properties.fname.trim().replace(/^נחל\s+/,''),d:pathsDist(p,parts)*sc,src:'GovMap',cls:''};});
+  const out=fs.map(f=>{const g=f.geometry||{};const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];if(!pathsInAuth(parts))return null;return {n:f.properties.fname.trim().replace(/^נחל\s+/,''),d:pathsDist(p,parts)*sc,src:'GovMap',cls:''};}).filter(Boolean);
   if(out.length)return out;}return [];}
-async function nearestStreams(c){const p=toMerc(c[0],c[1]),sc=Math.cos(c[0]*Math.PI/180);
+/* a stream counts as the Authority's if part of it lies inside the Authority's boundary (paths in EPSG:3857) */
+function pathsInAuth(paths){if(!AUTH.ring)return true;for(const path of paths||[])for(const q of path){const ll=fromMerc(q[0],q[1]);if(inAuth(ll[0],ll[1]))return true;}return false;}
+async function nearestStreams(c){await AUTH.ready;const p=toMerc(c[0],c[1]),sc=Math.cos(c[0]*Math.PI/180);
  const [a,b]=await Promise.allSettled([tama1Near(c,p,sc),govmapNear(c,p,sc)]);if(a.status==='rejected'&&b.status==='rejected')throw a.reason;
  const best={};[...(a.value||[]),...(b.value||[])].forEach(x=>{if(!x.n||!isFinite(x.d))return;const k=streamKey(x.n);const o=best[k];
   if(!o){best[k]={...x};return;}if(x.d<o.d){o.d=x.d;}if(x.src==='תמ"א 1'){o.cls=x.cls||o.cls;o.tama=true;}});
@@ -743,7 +745,7 @@ async function doLookup(){const seq=++lookupSeq;const wkt=geomWKT3857();S.lookup
  renderStreamSel();renderLocInfo();if(!S.autoEdited)renderAuto();else renderAuto();saveDraft();}
 function renderStreamSel(){const sel=$('selStream');const auto=S.lookup.streams||[];const all=[...auto,...STREAMS.filter(s=>!auto.includes(s))];
  const info={};(S.lookup.streamInfo||[]).forEach(x=>info[x.n]=x);const extra=S.stream&&S.stream!=='אחר'&&!all.includes(S.stream)?`<option>${esc(S.stream)}</option>`:'';
- const h=$('streamHint');if(h)h.textContent=S.lookup.loading?'מחפש את הנחל הקרוב…':S.lookup.streamErr?'לא ניתן היה לאתר את הנחל הקרוב; אפשר לבחור מהרשימה.':auto.length?(S.streamManual?'':'נבחר הנחל הקרוב ביותר (תמ"א 1 ושכבת הנחלים של GovMap). אפשר לשנות.'):'';
+ const h=$('streamHint');if(h)h.textContent=S.lookup.loading?'מחפש את הנחל הקרוב…':S.lookup.streamErr?'לא ניתן היה לאתר את הנחל הקרוב; אפשר לבחור מהרשימה.':auto.length?(S.streamManual?'':'נבחר הנחל הקרוב ביותר בתחום הרשות (תמ"א 1 ושכבת הנחלים של GovMap). אפשר לשנות.'):(S.coords.length&&S.lookup.streamInfo?'לא נמצא נחל בתחום הרשות בקרבת המיקום; אפשר לבחור מהרשימה.':'');
  sel.innerHTML=`<option value="">— לא צוין —</option>`+extra+(auto.length?`<optgroup label="הנחלים הקרובים">${auto.map(s=>{const x=info[s];return `<option value="${esc(s)}">${esc(fullStream(s))}${x?' · '+fmtDist(x.d)+(x.cls?' · '+esc(x.cls):''):''}</option>`}).join('')}</optgroup>`:'')+`<optgroup label="נחלי הרשות">${STREAMS.filter(s=>!auto.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup><option value="אחר">אחר</option>`;
  sel.value=S.stream||'';}
 $('selStream').onchange=e=>{S.stream=e.target.value;S.streamManual=true;renderAuto();saveDraft();};
@@ -1332,20 +1334,23 @@ function bkTable(rows,label){if(!rows.length)return '<div class="mut">אין נ�
 function dashKpis(list){const k={n:list.length,open:0,plan:0,late:0,closed:0,cost:0,costOpen:0,onTime:0,closedDue:0};
  list.forEach(t=>{const s=tState(t);if(s==='closed'){k.closed++;if(t.due){k.closedDue++;if(new Date(t.closedAt)<=new Date(new Date(t.due).getTime()+864e5))k.onTime++;}}else k.open++;if(s==='plan')k.plan++;if(s==='late')k.late++;if(t.cost!=null){k.cost+=t.cost;if(s!=='closed')k.costOpen+=t.cost;}});return k;}
 /* classification colours: one colour per "type – subject" among the tasks shown */
-const CLS_PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#bfef45','#ffe119','#469990','#9a6324','#800000','#aaffc3','#808000','#000075','#fabed4','#dcbeff','#a9a9a9'];
+/* hazards in reds, monitoring in greens, works in yellows; each sub-classification gets its own shade */
+const CLS_PAL={'מפגע':['#d50000','#ff6e40','#8b0000','#ff4081','#c62828','#ff8a80','#ad1457','#e65100','#b71c1c','#f06292','#ff1744','#a1887f'],
+ 'ניטור':['#00c853','#1b5e20','#9ccc65','#00897b','#64dd17','#2e7d32','#b9f6ca','#004d40','#76ff03','#43a047'],
+ 'עבודה':['#ffd600','#ff9800','#fff176','#c49000','#ffab00','#f9e79f','#e6a100','#ffe57f','#b8860b','#ffc400']};
 function clsKey(t){return `${t.kindLabel} – ${t.subject}`;}
 function classColors(list){const ko={'עבודה':0,'ניטור':1,'מפגע':2};const keys=[...new Set(list.map(clsKey))].sort((a,b)=>{const ka=ko[a.split(' – ')[0]]??9,kb=ko[b.split(' – ')[0]]??9;return ka-kb||a.localeCompare(b,'he');});
- const m={};keys.forEach((k,i)=>m[k]=CLS_PAL[i%CLS_PAL.length]);return m;}
+ const m={},n={};keys.forEach(k=>{const kind=k.split(' – ')[0];const pal=CLS_PAL[kind]||['#7d7d7d','#5c6bc0','#26c6da'];const i=n[kind]=(n[kind]||0);m[k]=pal[i%pal.length];n[kind]++;});return m;}
 function openWithGeo(list){return list.filter(t=>tState(t)!=='closed'&&(t.coords.length||t.lat));}
 let cmap=null,cLayer=null;
 function renderCMap(list){if(!$('cmap'))return;if(!cmap){cmap=L.map('cmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(cmap);
-  const so=streamsOverlay(cmap);L.control.layers(null,{'נחלי הרשות (GovMap)':so},{position:'topleft'}).addTo(cmap);cLayer=L.featureGroup().addTo(cmap);}
+  const so=streamsOverlay(cmap).addTo(cmap);L.control.layers(null,{'נחלי הרשות (GovMap)':so},{position:'topleft'}).addTo(cmap);cLayer=L.featureGroup().addTo(cmap);}
  setTimeout(()=>cmap.invalidateSize(),60);cLayer.clearLayers();const open=openWithGeo(list);const col=classColors(open);const cnt={};
  open.forEach(t=>{const k=clsKey(t),c=col[k];cnt[k]=(cnt[k]||0)+1;let l;
   if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:c,fillOpacity:1});
   else if(t.geomType==='line')l=L.polyline(t.coords,{color:c,weight:6,opacity:.95});else l=L.polygon(t.coords,{color:c,weight:3,fillOpacity:.35});
   l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · '+esc(fullStream(t.stream)):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(cLayer);});
- $('cmapLegend').innerHTML=open.length?Object.keys(col).map(k=>`<span><i style="background:${col[k]}"></i>${esc(k)} (${cnt[k]})</span>`).join(''):'<span class="mut">אין משימות פתוחות להצגה.</span>';
+ $('cmapLegend').innerHTML=open.length?Object.keys(col).map(k=>`<span><i style="background:${col[k]};box-shadow:0 0 0 1px #888"></i>${esc(k)} (${cnt[k]})</span>`).join('')+`<span><i style="background:none;border:2px dashed #8e24aa;border-radius:2px;width:14px;height:8px"></i>גבול הרשות</span>`:'<span class="mut">אין משימות פתוחות להצגה.</span>';
  if(open.length)cmap.fitBounds(cLayer.getBounds(),{padding:[30,30],maxZoom:16});}
 /* static image of all open tasks for the consolidated PDF */
 async function buildTasksMapImage(list,col){const W=1340,H=900;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');ctx.fillStyle='#dfe7ec';ctx.fillRect(0,0,W,H);
@@ -1354,6 +1359,7 @@ async function buildTasksMapImage(list,col){const W=1340,H=900;const cv=document
  const cx=(lonToX(Math.min(...lons),z)+lonToX(Math.max(...lons),z))/2,cy=(latToY(Math.min(...lats),z)+latToY(Math.max(...lats),z))/2;
  await drawTiles(ctx,W,H,z,cx,cy,['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}']);
  const P=p=>[lonToX(p[1],z)-cx+W/2,latToY(p[0],z)-cy+H/2];ctx.lineJoin='round';ctx.lineCap='round';
+ if(AUTH.ring){ctx.beginPath();AUTH.ring.forEach((p,i)=>{const [x,y]=P(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.closePath();ctx.setLineDash([14,10]);ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=6;ctx.stroke();ctx.strokeStyle='#8e24aa';ctx.lineWidth=3.5;ctx.stroke();ctx.setLineDash([]);}
  const order=list.slice().sort((a,b)=>({polygon:0,line:1,point:2}[a.geomType]||2)-({polygon:0,line:1,point:2}[b.geomType]||2));const labels=[];
  order.forEach(t=>{const c=col[clsKey(t)],cs=t.coords.length?t.coords:[[t.lat,t.lon]];
   if(t.geomType==='point'||cs.length<2){const [x,y]=P(cs[0]);ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fillStyle=c;ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=6;ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();labels.push([x+16,y-14,t.id]);}
@@ -1386,7 +1392,7 @@ $('btnDashPdf').onclick=async()=>{const b=$('btnDashPdf');b.disabled=true;b.inne
   B(`<div class="r-kpis">${[[k.n,'סה"כ משימות'],[k.open,'פתוחות'],[k.late,'באיחור'],[k.plan,'ממתין לתכנון'],[k.closed,'סגורות'],[k.closedDue?Math.round(k.onTime/k.closedDue*100)+'%':'—','נסגרו בזמן'],[fmtNIS(k.costOpen)||'₪0','עלות פתוחות']].map(([v,l])=>`<div class="r-kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`);
   const openG=openWithGeo(list);if(openG.length){const col=classColors(openG);const cnt={};openG.forEach(t=>cnt[clsKey(t)]=(cnt[clsKey(t)]||0)+1);
    B(`<div class="r-h">מפת המשימות הפתוחות לפי סיווג (${openG.length})</div>`);B(`<img class="r-map" src="${await buildTasksMapImage(openG,col)}">`);
-   B(`<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:2px 0 8px">${Object.keys(col).map(k=>`<span style="white-space:nowrap"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[k]};border:1px solid #fff;box-shadow:0 0 0 1px #999;vertical-align:-1px;margin-inline-end:4px"></i>${esc(k)} (${cnt[k]})</span>`).join('')}</div><div class="r-cap">המספרים במפה הם מספרי המשימות.</div>`);}
+   B(`<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:2px 0 8px">${Object.keys(col).map(k=>`<span style="white-space:nowrap"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[k]};border:1px solid #fff;box-shadow:0 0 0 1px #999;vertical-align:-1px;margin-inline-end:4px"></i>${esc(k)} (${cnt[k]})</span>`).join('')}<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:0;border-top:2.5px dashed #8e24aa;vertical-align:3px;margin-inline-end:4px"></i>גבול הרשות</span></div><div class="r-cap">מפגעים בגווני אדום, ניטור בגווני ירוק ועבודות בגווני צהוב. המספרים במפה הם מספרי המשימות.</div>`);}
   const tbl=(rows,label)=>`<table class="rt"><tr><th>${label}</th><th>סה"כ</th><th>פתוחות</th><th>באיחור</th><th>סגורות</th><th>עלות משוערת</th></tr>${rows.map(([kk,a])=>`<tr><td>${esc(kk)}</td><td>${a.n}</td><td>${a.open}</td><td>${a.late}</td><td>${a.closed}</td><td>${a.costN?fmtNIS(a.cost):''}</td></tr>`).join('')}</table>`;
   [['לפי סוג',agg(list,t=>t.kindLabel),'סוג'],['לפי נושא',agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא'],['לפי נחל',agg(list,t=>fullStream(t.stream)),'נחל'],['לפי גורם מבצע',agg(list,t=>t.contr||t.exec||'לא נקבע'),'גורם מבצע']].forEach(([h,rows,l])=>{if(!rows.length)return;B(`<div class="r-h">${h}</div>`);B(tbl(rows,l));});
   const late=list.filter(t=>tState(t)==='late');if(late.length){B(`<div class="r-h">משימות באיחור (${late.length})</div>`);B(`<table class="rt">${late.map(t=>`<tr><td style="width:40px">${t.id}</td><td>${esc(taskTitle(t))}${t.stream?' · נחל '+esc(t.stream):''}</td><td>${esc(lateWhy(t))}</td><td>${esc(t.contr||t.exec)}</td></tr>`).join('')}</table>`);}
