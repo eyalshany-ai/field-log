@@ -593,18 +593,33 @@ const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:
 const satGroup=L.layerGroup([sat,lbl]).addTo(map);
 /* GovMap stream layer (water_flow) drawn over the map, loaded for the visible area */
 function fromMerc(x,y){return [Math.atan(Math.sinh(y/6378137))*180/Math.PI,x/6378137*180/Math.PI];}
+/* the Authority's area: "גבולות רשויות הניקוז והנחלים" layer shown in GovMap (ArcGIS feature service behind it), cached on the device */
+const AUTH_SRC='https://services3.arcgis.com/Fqk0gVrfcnumlR5m/arcgis/rest/services/'+encodeURIComponent('רשויות_ניקוז')+'/FeatureServer/0/query';
+const AUTH={ring:null,bbox:null,ready:null};
+function setAuth(ring){AUTH.ring=ring;const la=ring.map(p=>p[0]),lo=ring.map(p=>p[1]);AUTH.bbox=[Math.min(...la),Math.min(...lo),Math.max(...la),Math.max(...lo)];}
+AUTH.ready=Promise.resolve().then(async()=>{const c=J(localStorage.getItem('fl_auth'),null);if(c&&c.ring&&c.v===1&&Date.now()-c.t<30*864e5){setAuth(c.ring);return;}
+ try{const q=new URLSearchParams({where:"רשות_ניקוז_לועזית='Carmel'",outFields:'רשות_ניקוז_עברית',returnGeometry:'true',outSR:'4326',maxAllowableOffset:'0.0001',geometryPrecision:'6',f:'geojson'});
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);const r=await fetch(AUTH_SRC+'?'+q,{signal:ctl.signal});clearTimeout(to);const g=await r.json();const geo=g.features&&g.features[0]&&g.features[0].geometry;
+  const rings=geo?(geo.type==='Polygon'?geo.coordinates:geo.coordinates.map(p=>p[0])):[];const outer=rings.sort((a,b)=>b.length-a.length)[0];if(!outer)throw new Error('no polygon');
+  const ring=outer.map(p=>[p[1],p[0]]);setAuth(ring);try{localStorage.setItem('fl_auth',JSON.stringify({v:1,t:Date.now(),ring}));}catch(e){}}
+ catch(e){console.warn('authority boundary',e);if(c&&c.ring)setAuth(c.ring);}}).catch(e=>console.warn(e));
+function inAuth(lat,lon){const r=AUTH.ring;if(!r)return true;if(lat<AUTH.bbox[0]||lat>AUTH.bbox[2]||lon<AUTH.bbox[1]||lon>AUTH.bbox[3])return false;let ins=false;
+ for(let i=0,j=r.length-1;i<r.length;j=i++){const [yi,xi]=r[i],[yj,xj]=r[j];if(((yi>lat)!==(yj>lat))&&(lon<(xj-xi)*(lat-yi)/(yj-yi)+xi))ins=!ins;}return ins;}
 function streamsOverlay(m){const lg=L.layerGroup();let seq=0,tmr=null;const R=L.canvas({padding:.3});
- async function load(){if(!m.hasLayer(lg))return;const z=m.getZoom();const my=++seq;if(z<11){lg.clearLayers();return;}
-  const b=m.getBounds().pad(.15),a=toMerc(b.getSouth(),b.getWest()),c=toMerc(b.getNorth(),b.getEast());
+ async function load(){if(!m.hasLayer(lg))return;await AUTH.ready;const z=m.getZoom();const my=++seq;if(z<10){lg.clearLayers();drawBoundary();return;}
+  const b=m.getBounds().pad(.15);let s=b.getSouth(),w=b.getWest(),n=b.getNorth(),e=b.getEast();
+  if(AUTH.bbox){s=Math.max(s,AUTH.bbox[0]);w=Math.max(w,AUTH.bbox[1]);n=Math.min(n,AUTH.bbox[2]);e=Math.min(e,AUTH.bbox[3]);if(s>=n||w>=e){lg.clearLayers();drawBoundary();return;}}
+  const a=toMerc(s,w),c=toMerc(n,e);
   const flt=z>=14?'':z>=13?'(fname IS NOT NULL OR strm_order>=2) AND ':'(fname IS NOT NULL OR strm_order>=3) AND ';
-  try{const fs=await wfs('water_flow',`${flt}BBOX(shape,${a[0].toFixed(1)},${a[1].toFixed(1)},${c[0].toFixed(1)},${c[1].toFixed(1)})`,'fname,strm_order,shape',4000);if(my!==seq)return;lg.clearLayers();
+  try{const fs=await wfs('water_flow',`${flt}BBOX(shape,${a[0].toFixed(1)},${a[1].toFixed(1)},${c[0].toFixed(1)},${c[1].toFixed(1)})`,'fname,strm_order,shape',5000);if(my!==seq)return;lg.clearLayers();drawBoundary();
    fs.forEach(f=>{const g=f.geometry;if(!g)return;const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];const nm=(f.properties.fname||'').trim();const o=f.properties.strm_order||1;
-    parts.forEach(p=>{const ll=p.map(q=>fromMerc(q[0],q[1]));const pl=L.polyline(ll,{renderer:R,color:nm?'#1e88e5':'#4fc3f7',weight:nm?(o>=4?4:3):(o>=3?2.5:1.6),opacity:.9,interactive:!!nm});if(nm)pl.bindTooltip(nm,{sticky:true,className:'stream-tt',direction:'top'});pl.addTo(lg);});});}
+    parts.forEach(p=>{const ll=p.map(q=>fromMerc(q[0],q[1]));if(AUTH.ring&&!ll.some(q=>inAuth(q[0],q[1])))return;const pl=L.polyline(ll,{renderer:R,color:nm?'#1e88e5':'#4fc3f7',weight:nm?(o>=4?4:3):(o>=3?2.5:1.6),opacity:.9,interactive:!!nm});if(nm)pl.bindTooltip(nm,{sticky:true,className:'stream-tt',direction:'top'});pl.addTo(lg);});});}
   catch(e){console.warn('streams layer',e);}}
+ function drawBoundary(){if(AUTH.ring)L.polygon(AUTH.ring,{renderer:R,color:'#ffd400',weight:2.5,dashArray:'8 6',fill:false,interactive:false}).addTo(lg);}
  m.on('moveend',()=>{clearTimeout(tmr);tmr=setTimeout(load,250);});setTimeout(load,400);m.on('overlayadd',e=>{if(e.layer===lg)load();});m.on('overlayremove',e=>{if(e.layer===lg)lg.clearLayers();});
  return lg;}
 const streamsMain=streamsOverlay(map);streamsMain.addTo(map);
-L.control.layers({'תצלום אוויר':satGroup,'מפת רחובות':osm},{'נחלים (GovMap)':streamsMain},{position:'topleft'}).addTo(map);
+L.control.layers({'תצלום אוויר':satGroup,'מפת רחובות':osm},{'נחלי הרשות (GovMap)':streamsMain},{position:'topleft'}).addTo(map);
 const gLayer=L.layerGroup().addTo(map);let meMarker=null,meCircle=null;
 map.on('click',e=>{if(tracking)return;const p=[e.latlng.lat,e.latlng.lng];if(S.geomType==='point'){S.coords=[p];S.acc=null;S.src='סימון במפה';}else{S.coords.push(p);S.src=S.src||'סימון במפה';}geomChanged();});
 
@@ -1122,7 +1137,7 @@ function taskLayer(t,onClick){const col=ST_COL[tState(t)];let l;
  if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:col,fillOpacity:1});
  else if(t.geomType==='line')l=L.polyline(t.coords,{color:col,weight:6,opacity:.9});else l=L.polygon(t.coords,{color:col,weight:3,fillOpacity:.3});
  if(onClick)l.on('click',onClick);return l;}
-function renderTMap(){if(!tmap){tmap=L.map('tmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(tmap);const so=streamsOverlay(tmap).addTo(tmap);L.control.layers(null,{'נחלים (GovMap)':so},{position:'topleft'}).addTo(tmap);tLayer=L.featureGroup().addTo(tmap);}
+function renderTMap(){if(!tmap){tmap=L.map('tmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(tmap);const so=streamsOverlay(tmap).addTo(tmap);L.control.layers(null,{'נחלי הרשות (GovMap)':so},{position:'topleft'}).addTo(tmap);tLayer=L.featureGroup().addTo(tmap);}
  setTimeout(()=>tmap.invalidateSize(),60);tLayer.clearLayers();const list=filtered();
  list.forEach(t=>{if(!t.coords.length&&!t.lat)return;const l=taskLayer(t);l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · נחל '+esc(t.stream):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(tLayer);});
  if(list.length&&tLayer.getLayers().length)tmap.fitBounds(tLayer.getBounds(),{padding:[30,30],maxZoom:16});}
@@ -1324,7 +1339,7 @@ function classColors(list){const ko={'עבודה':0,'ניטור':1,'מפגע':2}
 function openWithGeo(list){return list.filter(t=>tState(t)!=='closed'&&(t.coords.length||t.lat));}
 let cmap=null,cLayer=null;
 function renderCMap(list){if(!$('cmap'))return;if(!cmap){cmap=L.map('cmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(cmap);
-  const so=streamsOverlay(cmap);L.control.layers(null,{'נחלים (GovMap)':so},{position:'topleft'}).addTo(cmap);cLayer=L.featureGroup().addTo(cmap);}
+  const so=streamsOverlay(cmap);L.control.layers(null,{'נחלי הרשות (GovMap)':so},{position:'topleft'}).addTo(cmap);cLayer=L.featureGroup().addTo(cmap);}
  setTimeout(()=>cmap.invalidateSize(),60);cLayer.clearLayers();const open=openWithGeo(list);const col=classColors(open);const cnt={};
  open.forEach(t=>{const k=clsKey(t),c=col[k];cnt[k]=(cnt[k]||0)+1;let l;
   if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:c,fillOpacity:1});
