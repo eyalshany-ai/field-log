@@ -158,6 +158,9 @@ nav.tabs button .badge{top:2px;left:calc(50% - 22px)}
 .filters select,.filters input{padding:8px 10px;font-size:15px}
 #tmap,#dmap{height:calc(100vh - 230px);min-height:360px;border-radius:12px;border:1px solid var(--line)}
 #dmap{height:260px;min-height:0}
+#cmap{height:420px;border-radius:12px;border:1px solid var(--line)}
+.seg button:disabled{opacity:.35;text-decoration:line-through}
+.leaflet-tooltip.stream-tt{background:rgba(255,255,255,.92);border:0;color:#0b5394;font-weight:700;font-family:Assistant,Arial;padding:1px 6px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .legend{display:flex;gap:10px;flex-wrap:wrap;font-size:13.5px;margin-top:8px}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-inline-end:4px}
 table.dt{width:100%;border-collapse:collapse;font-size:14.5px}
@@ -237,6 +240,7 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
       <button data-g="line">〰️ קו</button>
       <button data-g="polygon">⬠ פוליגון</button>
     </div>
+    <div class="mut" id="geomRule" style="display:none;margin:-4px 0 6px"></div>
     <div id="map"></div>
     <div id="modeWrap"></div>
     <div class="row" id="locBtns"></div>
@@ -246,6 +250,7 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
     <label class="field"><span>נחל</span>
       <select id="selStream"></select>
     </label>
+    <div class="mut" id="streamHint" style="margin-top:-4px"></div>
   </section>
 
   <!-- 3. photos -->
@@ -333,6 +338,7 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
     <div class="mut" style="margin-top:6px">הסינון לפי סוג, נושא, נחל וגורם מבצע נלקח ממסך המשימות.</div>
     <div class="kpis" id="dKpis" style="margin-top:10px"></div>
   </div>
+  <div class="card"><h2>מפת המשימות הפתוחות לפי סיווג</h2><div id="cmap"></div><div class="legend" id="cmapLegend"></div><div class="mut" style="margin-top:6px">כל המשימות הפתוחות, לפי הסינון במסך המשימות. כל סיווג (סוג ונושא) בצבע אחר.</div></div>
   <div class="card"><h2>לפי סוג וסטטוס</h2><div id="bkKind"></div></div>
   <div class="card"><h2>לפי נושא</h2><div id="bkSubj"></div></div>
   <div class="card"><h2>לפי נחל</h2><div id="bkStream"></div></div>
@@ -344,6 +350,9 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
       <button class="btn pri wide" id="btnDashPdf">📄 דו"ח מתכלל PDF</button>
       <button class="btn wide" id="btnCsv">📊 טבלה לאקסל</button>
     </div>
+    <div class="sub-lbl">טבלה מרוכזת בשרפוינט</div>
+    <div class="mut" id="xlsxInfo" style="margin-top:4px">כל הדיווחים בקובץ אקסל אחד בתיקיית "דוחות ומעקב". הטבלה מתעדכנת אוטומטית אחרי כל דיווח ועדכון; משימה שטופלה נשארת בטבלה ונצבעת בירוק.</div>
+    <div class="row"><button class="btn wide" id="btnXlsxOpen">📋 פתיחת הטבלה המרוכזת</button><button class="btn wide" id="btnXlsxNow">🔄 עדכון עכשיו</button></div>
     <div class="sub-lbl">שכבת GIS לגפן (Shapefile · רשת ישראל החדשה)</div>
     <div class="mut" id="gisInfo" style="margin-top:4px"></div>
     <div class="row">
@@ -544,14 +553,21 @@ function fmtArea(a){return a>=10000?(a/1000).toFixed(1)+' דונם':(a/1000).toF
 function parcelsText(){const p=S.lookup.parcels;if(!p.length)return '';const by={};p.forEach(x=>{const g=x.gush_suffix?`${x.gush_num}/${x.gush_suffix}`:`${x.gush_num}`;(by[g]=by[g]||[]).push(x.parcel)});
  return Object.entries(by).map(([g,arr])=>{arr=[...new Set(arr)].sort((a,b)=>a-b);return `גוש ${g} ${arr.length>1?'חלקות':'חלקה'} ${arr.join(', ')}`}).join(' · ');}
 function streamName(){return S.stream||'';}
-function locPhrase(){const parts=[];const s=streamName();if(s&&s!=='אחר')parts.push('בנחל '+s.replace(/^נחל\s*/,''));if(S.lookup.muni.length)parts.push('בתחום '+S.lookup.muni[0]);return parts.join(', ')||'באתר';}
+function fullStream(n){n=(n||'').trim().replace(/^נחל\s+/,'');if(!n||n==='אחר')return '';if(/^(תעלה|תעלת|ואדי|ערוץ|נהר|אפיק|מעיין|עין)\s/.test(n))return n;if(/^ה?ירדן(\s|$)/.test(n))return 'נהר '+(n==='ירדן'?'הירדן':n);return 'נחל '+n;}
+function locPhrase(){const parts=[];const s=streamName();if(fullStream(s))parts.push('ב'+fullStream(s));if(S.lookup.muni.length)parts.push('בתחום '+S.lookup.muni[0]);return parts.join(', ')||'באתר';}
 
 /* ================= UI: type / subtype ================= */
 document.querySelectorAll('.tbtn').forEach(b=>b.onclick=()=>{if(S.type!==b.dataset.t){S.type=b.dataset.t;S.sub=null;S.tpl=[];S.extras={};S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});
+/* invasive-species reports are mapped as a point or a line only */
+function noPolygon(){return !!(S.sub&&/מינים פולשים/.test(S.sub));}
+function applyGeomRule(){const np=noPolygon();const pb=document.querySelector('#geomSeg button[data-g=polygon]');if(pb)pb.disabled=np;
+ const r=$('geomRule');if(r){r.style.display=np?'':'none';r.textContent=np?'במינים פולשים מסמנים נקודה (מוקד) או קו (רצועה לאורך הנחל) בלבד.':'';}
+ if(np&&S.geomType==='polygon'){if(tracking)stopTrack();S.geomType='line';if(S.coords.length>=3){S.coords=[...S.coords,S.coords[0]];toast('הפוליגון הומר לקו – במינים פולשים אין סימון פוליגון',4000);}
+  geomChanged();renderLocBtns();}}
 function renderType(){document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.t===S.type));
  const w=$('subWrap');if(!S.type){w.style.display='none';return;}w.style.display='';$('subLbl').textContent=TYPES[S.type].subLbl;
  $('subChips').innerHTML=Object.keys(TPL[S.type]).map(k=>`<button class="chip ${k===S.sub?'on':''}" data-k="${esc(k)}">${esc(k)}</button>`).join('');
- $('subChips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{if(S.sub!==c.dataset.k){S.sub=c.dataset.k;S.tpl=[0];S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});}
+ $('subChips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{if(S.sub!==c.dataset.k){S.sub=c.dataset.k;S.tpl=[0];S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});applyGeomRule();}
 
 /* ================= UI: auto text ================= */
 function composeAuto(){if(!S.type||!S.sub)return '';const L=locPhrase();const arr=TPL[S.type][S.sub];
@@ -575,11 +591,24 @@ const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Worl
 const lbl=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
 const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
 const satGroup=L.layerGroup([sat,lbl]).addTo(map);
-L.control.layers({'תצלום אוויר':satGroup,'מפת רחובות':osm},{},{position:'topleft'}).addTo(map);
+/* GovMap stream layer (water_flow) drawn over the map, loaded for the visible area */
+function fromMerc(x,y){return [Math.atan(Math.sinh(y/6378137))*180/Math.PI,x/6378137*180/Math.PI];}
+function streamsOverlay(m){const lg=L.layerGroup();let seq=0,tmr=null;const R=L.canvas({padding:.3});
+ async function load(){if(!m.hasLayer(lg))return;const z=m.getZoom();const my=++seq;if(z<11){lg.clearLayers();return;}
+  const b=m.getBounds().pad(.15),a=toMerc(b.getSouth(),b.getWest()),c=toMerc(b.getNorth(),b.getEast());
+  const flt=z>=14?'':z>=13?'(fname IS NOT NULL OR strm_order>=2) AND ':'(fname IS NOT NULL OR strm_order>=3) AND ';
+  try{const fs=await wfs('water_flow',`${flt}BBOX(shape,${a[0].toFixed(1)},${a[1].toFixed(1)},${c[0].toFixed(1)},${c[1].toFixed(1)})`,'fname,strm_order,shape',4000);if(my!==seq)return;lg.clearLayers();
+   fs.forEach(f=>{const g=f.geometry;if(!g)return;const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];const nm=(f.properties.fname||'').trim();const o=f.properties.strm_order||1;
+    parts.forEach(p=>{const ll=p.map(q=>fromMerc(q[0],q[1]));const pl=L.polyline(ll,{renderer:R,color:nm?'#1e88e5':'#4fc3f7',weight:nm?(o>=4?4:3):(o>=3?2.5:1.6),opacity:.9,interactive:!!nm});if(nm)pl.bindTooltip(nm,{sticky:true,className:'stream-tt',direction:'top'});pl.addTo(lg);});});}
+  catch(e){console.warn('streams layer',e);}}
+ m.on('moveend',()=>{clearTimeout(tmr);tmr=setTimeout(load,250);});setTimeout(load,400);m.on('overlayadd',e=>{if(e.layer===lg)load();});m.on('overlayremove',e=>{if(e.layer===lg)lg.clearLayers();});
+ return lg;}
+const streamsMain=streamsOverlay(map);streamsMain.addTo(map);
+L.control.layers({'תצלום אוויר':satGroup,'מפת רחובות':osm},{'נחלים (GovMap)':streamsMain},{position:'topleft'}).addTo(map);
 const gLayer=L.layerGroup().addTo(map);let meMarker=null,meCircle=null;
 map.on('click',e=>{if(tracking)return;const p=[e.latlng.lat,e.latlng.lng];if(S.geomType==='point'){S.coords=[p];S.acc=null;S.src='סימון במפה';}else{S.coords.push(p);S.src=S.src||'סימון במפה';}geomChanged();});
 
-document.querySelectorAll('#geomSeg button').forEach(b=>b.onclick=()=>{if(tracking)stopTrack();if(S.geomType===b.dataset.g)return;
+document.querySelectorAll('#geomSeg button').forEach(b=>b.onclick=()=>{if(b.disabled||(b.dataset.g==='polygon'&&noPolygon())){toast('במינים פולשים אפשר לסמן נקודה או קו בלבד');return;}if(tracking)stopTrack();if(S.geomType===b.dataset.g)return;
  if(S.coords.length&&!confirm('החלפת סוג הגיאומטריה תמחק את המיקום שסומן. להמשיך?'))return;S.geomType=b.dataset.g;S.coords=[];S.acc=null;S.src=null;geomChanged();renderLocBtns();});
 function renderLocBtns(){document.querySelectorAll('#geomSeg button').forEach(b=>b.classList.toggle('on',b.dataset.g===S.geomType));
  const r=$('locBtns');
@@ -664,24 +693,43 @@ function geomWKT3857(){const m=S.coords.map(c=>toMerc(c[0],c[1]).map(v=>v.toFixe
  if(S.geomType==='point')return `POINT(${m[0]})`;if(S.geomType==='line')return `LINESTRING(${m.join(',')})`;return `POLYGON((${m.join(',')},${m[0]}))`;}
 async function wfs(layer,cql,props,count=50){const u=GOVMAP_WFS+'?service=WFS&version=2.0.0&request=GetFeature&typeNames='+layer+'&outputFormat=application/json&count='+count+(props?'&propertyName='+props:'')+'&CQL_FILTER='+encodeURIComponent(cql);
  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),12000);try{const r=await fetch(u,{signal:ctl.signal});if(!r.ok)throw new Error(r.status);return (await r.json()).features||[];}finally{clearTimeout(to);}}
+/* nearest stream: national streams of TAMA 1 (iplan) + named GovMap streams, by true distance to the line */
+const TAMA1_STREAMS='https://ags.iplan.gov.il/arcgisiplan/rest/services/PlanningPublic/TAMA_1/MapServer/35/query';
+function segDist(p,a,b){const dx=b[0]-a[0],dy=b[1]-a[1],l=dx*dx+dy*dy;let k=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0;k=Math.max(0,Math.min(1,k));return Math.hypot(p[0]-a[0]-k*dx,p[1]-a[1]-k*dy);}
+function pathsDist(p,paths){let d=Infinity;for(const path of paths||[])for(let i=1;i<path.length;i++)d=Math.min(d,segDist(p,path[i-1],path[i]));if(paths&&paths.length&&paths[0].length===1)d=Math.min(d,Math.hypot(p[0]-paths[0][0][0],p[1]-paths[0][0][1]));return d;}
+function streamKey(n){return (n||'').replace(/^נחל\s+/,'').replace(/["'״׳`\s\-–]/g,'');}
+async function tama1Near(c,p,sc){for(const r of [5000,20000,60000]){const q=new URLSearchParams({geometry:`${c[1]},${c[0]}`,geometryType:'esriGeometryPoint',inSR:'4326',spatialRel:'esriSpatialRelIntersects',distance:r,units:'esriSRUnit_Meter',outFields:'NAME,MAVAT_NAME',returnGeometry:'true',outSR:'3857',maxAllowableOffset:'20',f:'json'});
+  const ctl=new AbortController();const to=setTimeout(()=>ctl.abort(),15000);let j;try{const res=await fetch(TAMA1_STREAMS+'?'+q,{signal:ctl.signal});if(!res.ok)throw new Error(res.status);j=await res.json();}finally{clearTimeout(to);}
+  if(j.error)throw new Error(j.error.message||'tama1');const out=(j.features||[]).filter(f=>(f.attributes.NAME||'').trim()).map(f=>({n:f.attributes.NAME.trim().replace(/^נחל\s+/,''),d:pathsDist(p,f.geometry&&f.geometry.paths)*sc,src:'תמ"א 1',cls:f.attributes.MAVAT_NAME||''}));
+  if(out.length)return out;}return [];}
+async function govmapNear(c,p,sc){for(const r of [800,3000]){const fs=await wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,POINT(${p[0].toFixed(2)} ${p[1].toFixed(2)}),${Math.round(r/sc)},meters)`,'fname,strm_order,shape',300);
+  const out=fs.map(f=>{const g=f.geometry||{};const parts=g.type==='MultiLineString'?g.coordinates:g.type==='LineString'?[g.coordinates]:[];return {n:f.properties.fname.trim().replace(/^נחל\s+/,''),d:pathsDist(p,parts)*sc,src:'GovMap',cls:''};});
+  if(out.length)return out;}return [];}
+async function nearestStreams(c){const p=toMerc(c[0],c[1]),sc=Math.cos(c[0]*Math.PI/180);
+ const [a,b]=await Promise.allSettled([tama1Near(c,p,sc),govmapNear(c,p,sc)]);if(a.status==='rejected'&&b.status==='rejected')throw a.reason;
+ const best={};[...(a.value||[]),...(b.value||[])].forEach(x=>{if(!x.n||!isFinite(x.d))return;const k=streamKey(x.n);const o=best[k];
+  if(!o){best[k]={...x};return;}if(x.d<o.d){o.d=x.d;}if(x.src==='תמ"א 1'){o.cls=x.cls||o.cls;o.tama=true;}});
+ Object.values(best).forEach(o=>{if(o.src==='תמ"א 1')o.tama=true;const s=STREAMS.find(x=>streamKey(x)===streamKey(o.n));if(s)o.n=s;});
+ return Object.values(best).sort((x,y)=>x.d-y.d).slice(0,8);}
+function fmtDist(d){return d<30?'על הנחל':d<1000?Math.round(d/10)*10+" מ'":(d/1000).toFixed(d<10000?1:0)+' ק"מ';}
 let lookupSeq=0;
-async function doLookup(){const seq=++lookupSeq;const wkt=geomWKT3857();S.lookup.loading=true;S.lookup.err=false;renderLocInfo();
+async function doLookup(){const seq=++lookupSeq;const wkt=geomWKT3857();S.lookup.loading=true;S.lookup.err=false;S.lookup.streamErr=false;renderLocInfo();renderStreamSel();
  const c=centroid(),cm=toMerc(c[0],c[1]);
  const [par,mun,str]=await Promise.allSettled([
   wfs('parcel_all',`INTERSECTS(shape,${wkt})`,'gush_num,gush_suffix,parcel',60),
   wfs('regional_authorities',`INTERSECTS(shape,${wkt})`,'muni_heb',5),
-  wfs('water_flow',`fname IS NOT NULL AND DWITHIN(shape,${S.geomType==='point'?wkt:`POINT(${cm[0]} ${cm[1]})`},${S.geomType==='point'?500:700},meters)`,'fname,strm_order',40)]);
+  nearestStreams(c)]);
  if(seq!==lookupSeq)return;
  const L={parcels:[],muni:[],streams:[],loading:false,err:false};
  if(par.status==='fulfilled')L.parcels=par.value.map(f=>f.properties).filter(p=>p.gush_num);else L.err=true;
  if(mun.status==='fulfilled')L.muni=[...new Set(mun.value.map(f=>f.properties.muni_heb).filter(Boolean))];
- if(str.status==='fulfilled'){const d=str.value.map(f=>{const b=f.bbox||[0,0,0,0];const dx=Math.max(b[0]-cm[0],0,cm[0]-b[2]),dy=Math.max(b[1]-cm[1],0,cm[1]-b[3]);return {n:f.properties.fname.replace(/^נחל\s*/,'').trim(),d:Math.hypot(dx,dy)}}).sort((a,b)=>a.d-b.d);
-  L.streams=[...new Set(d.map(x=>x.n))];}
+ if(str.status==='fulfilled'){L.streamInfo=str.value;L.streams=str.value.map(x=>x.n);}else L.streamErr=true;
  S.lookup=L;if(!S.streamManual&&L.streams.length){S.stream=L.streams[0];}
  renderStreamSel();renderLocInfo();if(!S.autoEdited)renderAuto();else renderAuto();saveDraft();}
 function renderStreamSel(){const sel=$('selStream');const auto=S.lookup.streams||[];const all=[...auto,...STREAMS.filter(s=>!auto.includes(s))];
- if(S.stream&&!all.includes(S.stream))all.unshift(S.stream);
- sel.innerHTML=`<option value="">— לא צוין —</option>`+(auto.length?`<optgroup label="לפי המיקום">${auto.map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup>`:'')+`<optgroup label="נחלי הרשות">${STREAMS.filter(s=>!auto.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup><option value="אחר">אחר</option>`;
+ const info={};(S.lookup.streamInfo||[]).forEach(x=>info[x.n]=x);const extra=S.stream&&S.stream!=='אחר'&&!all.includes(S.stream)?`<option>${esc(S.stream)}</option>`:'';
+ const h=$('streamHint');if(h)h.textContent=S.lookup.loading?'מחפש את הנחל הקרוב…':S.lookup.streamErr?'לא ניתן היה לאתר את הנחל הקרוב; אפשר לבחור מהרשימה.':auto.length?(S.streamManual?'':'נבחר הנחל הקרוב ביותר (תמ"א 1 ושכבת הנחלים של GovMap). אפשר לשנות.'):'';
+ sel.innerHTML=`<option value="">— לא צוין —</option>`+extra+(auto.length?`<optgroup label="הנחלים הקרובים">${auto.map(s=>{const x=info[s];return `<option value="${esc(s)}">${esc(fullStream(s))}${x?' · '+fmtDist(x.d)+(x.cls?' · '+esc(x.cls):''):''}</option>`}).join('')}</optgroup>`:'')+`<optgroup label="נחלי הרשות">${STREAMS.filter(s=>!auto.includes(s)).map(s=>`<option>${esc(s)}</option>`).join('')}</optgroup><option value="אחר">אחר</option>`;
  sel.value=S.stream||'';}
 $('selStream').onchange=e=>{S.stream=e.target.value;S.streamManual=true;renderAuto();saveDraft();};
 
@@ -717,7 +765,7 @@ $('btnNew').onclick=()=>{if(confirm('למחוק את הדיווח הנוכחי �
 function resetAll(){if(tracking)stopTrack();Object.assign(S,newState());S.reporter=settings.name;S.when=nowLocal();hydrate();saveDraft();window.scrollTo({top:0,behavior:'smooth'});}
 
 /* ================= validation ================= */
-function missing(){const m=[];if(!S.type||!S.sub)m.push('סוג פעילות ונושא');if(!geomValid())m.push('מיקום');if(!S.photos.length)m.push('תמונה אחת לפחות');if(!(S.autoText||'').trim())m.push('תיאור');return m;}
+function missing(){const m=[];if(!S.type||!S.sub)m.push('סוג פעילות ונושא');if(noPolygon()&&S.geomType==='polygon')m.push('מיקום כנקודה או קו (מינים פולשים)');if(!geomValid())m.push('מיקום');if(!S.photos.length)m.push('תמונה אחת לפחות');if(!(S.autoText||'').trim())m.push('תיאור');return m;}
 function validate(){const okT=S.type&&S.sub,okL=geomValid(),okP=S.photos.length>0,okA=(S.autoText||'').trim().length>0;
  const set=(id,ok)=>{const e=$(id);e.className=ok?'ok':'req';e.textContent=ok?'✓':'חובה';};set('reqType',okT);set('reqLoc',okL);set('reqPh',okP);set('reqAuto',okA);}
 
@@ -762,7 +810,7 @@ function reportMeta(R){const t=TYPES[R.type],st=geomStatsOf(R),c=centroidOf(R.co
  const id=R.id||`${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}`;
  const geo={point:'נקודה',line:'קו',polygon:'פוליגון'}[R.geomType];
  let measure='';if(R.geomType==='line')measure=fmtLen(st.len||0);if(R.geomType==='polygon')measure=fmtArea(st.area||0);
- return {t,id,d,itm,c,geo,measure,parcels:parcelsTextOf(R.lookup),muni:R.lookup.muni.join(', '),stream:(R.stream&&R.stream!=='אחר')?'נחל '+R.stream.replace(/^נחל\s*/,''):''};}
+ return {t,id,d,itm,c,geo,measure,parcels:parcelsTextOf(R.lookup),muni:R.lookup.muni.join(', '),stream:fullStream(R.stream)};}
 function makePage(n){const p=document.createElement('div');p.className='page';p.innerHTML=`<div class="phd">${LOGO_SVG}</div><div class="pct"></div><div class="pft"><div class="rule"></div>${esc(ORG.footer)}<span class="pn">עמוד ${n}</span></div>`;return p;}
 async function buildReport(R){const M=reportMeta(R);const host=$('rpt');host.innerHTML='';const mapUrl=await buildMapImage({type:R.geomType,coords:R.coords,acc:R.acc});
  const blocks=[];const B=h=>{const d=document.createElement('div');d.innerHTML=h;blocks.push(d);return d;};
@@ -873,7 +921,8 @@ async function bootstrap0(){
  if(c&&c.list&&c.v===2){SITE=c.site;DRIVE=c.drive;LIST=c.list;}
  else{const s=await G(`/sites/${CFG.host}`);SITE=s.id;DRIVE=(await G(`/sites/${SITE}/drive?$select=id`)).id;LIST=await ensureList();
   try{localStorage.setItem('fl_ids',JSON.stringify({site:SITE,drive:DRIVE,list:LIST,v:2}));}catch(e){}}
- ONLINE_MODE=true;await loadTasks();syncOutbox();}
+ ONLINE_MODE=true;await loadTasks();syncOutbox();
+ G(`/drives/${DRIVE}/root:/${encPath(CFG.folder+'/'+XLSX_NAME)}?$select=id`).catch(e=>{if(e.status===404)queueTable(2000);});}
 
 /* ================= tasks: load & model ================= */
 function fromItem(it){const f=it.fields||{};const geo=J(f.Geo,{});
@@ -886,7 +935,41 @@ async function loadTasks(){let url=`/sites/${SITE}/lists/${LIST}/items?$expand=f
  while(url){const r=await G(url);out.push(...(r.value||[]));url=r['@odata.nextLink']||null;}
  TASKS=out.map(fromItem).sort((a,b)=>b.id-a.id);try{await DB.set('tasks',TASKS);}catch(e){}renderAll();}
 async function reloadTask(id){const it=await G(`/sites/${SITE}/lists/${LIST}/items/${id}?$expand=fields`);const t=fromItem(it);const i=TASKS.findIndex(x=>x.id===id);if(i>=0)TASKS[i]=t;else TASKS.unshift(t);return t;}
-async function patchTask(id,fields){await G(`/sites/${SITE}/lists/${LIST}/items/${id}/fields`,{method:'PATCH',json:fields});return reloadTask(id);}
+async function patchTask(id,fields){await G(`/sites/${SITE}/lists/${LIST}/items/${id}/fields`,{method:'PATCH',json:fields});const t=await reloadTask(id);queueTable();return t;}
+
+/* ================= consolidated table (Excel in SharePoint) ================= */
+const XLSX_NAME='טבלת דיווחים מרוכזת.xlsx';
+function xEsc(s){return String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function colName(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
+async function buildXlsx(head,rows,styleOf,widths){const z=new JSZip();
+ z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
+ z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+ z.file('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="דיווחים" sheetId="1" r:id="rId1"/></sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">\'דיווחים\'!$A$1:$'+colName(head.length-1)+'$'+(rows.length+1)+'</definedName></definedNames></workbook>');
+ z.file('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
+ z.file('xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="3"><font><sz val="11"/><name val="Arial"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Arial"/></font><font><sz val="11"/><color rgb="FF006100"/><name val="Arial"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0A699A"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFC6EFCE"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFD0D7DC"/></left><right style="thin"><color rgb="FFD0D7DC"/></right><top style="thin"><color rgb="FFD0D7DC"/></top><bottom style="thin"><color rgb="FFD0D7DC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf><xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
+ const cell=(v,r,c,s)=>{const ref=colName(c)+r;if(v===null||v===undefined||v==='')return `<c r="${ref}" s="${s}"/>`;if(typeof v==='number'&&isFinite(v))return `<c r="${ref}" s="${s}"><v>${v}</v></c>`;return `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xEsc(v)}</t></is></c>`;};
+ let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>'+
+  widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
+ x+=`<row r="1" ht="32" customHeight="1">${head.map((h,c)=>cell(h,1,c,1)).join('')}</row>`;
+ rows.forEach((row,i)=>{const s=styleOf(i);x+=`<row r="${i+2}">${row.map((v,c)=>cell(v,i+2,c,s)).join('')}</row>`;});
+ x+=`</sheetData><autoFilter ref="A1:${colName(head.length-1)}${rows.length+1}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/></worksheet>`;
+ z.file('xl/worksheets/sheet1.xml',x);
+ return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});}
+function tableData(list){const rows=csvRows(list);const head=rows.shift();const iSt=head.indexOf('מצב');const numCols=['מספר','X ITM','Y ITM','עלות משוערת','מעקבים שבוצעו','מעקבים מתוכננים'].map(h=>head.indexOf(h));
+ rows.forEach((r,i)=>{if(tState(list[i])==='closed')r[iSt]='טופל';numCols.forEach(c=>{if(c>=0&&r[c]!==''&&r[c]!=null&&!isNaN(+r[c]))r[c]=+r[c];});});
+ const widths=head.map(h=>({'מספר':7,'תיאור':60,'סוג':8,'נושא':24,'נחל':14,'רשות מקומית':16,'גוש/חלקה':18,'קישור':16,'דו"ח פתיחה':16,'דו"ח סגירה':16,'סיבת איחור':22,'גורם מבצע':14,'קבלן/מבצע':16}[h]||12));
+ return {head,rows,widths};}
+async function fetchAllTasks(){let url=`/sites/${SITE}/lists/${LIST}/items?$expand=fields&$top=500`;const out=[];while(url){const r=await G(url);out.push(...(r.value||[]));url=r['@odata.nextLink']||null;}return out.map(fromItem);}
+let tableTimer=null,tableBusy=false,tableAgain=false;
+function queueTable(ms=3000){if(!ONLINE_MODE)return;clearTimeout(tableTimer);tableTimer=setTimeout(()=>refreshTable().catch(e=>console.warn('table',e)),ms);}
+async function refreshTable(manual){if(!ONLINE_MODE)throw new Error('אין חיבור למערכת');if(tableBusy){tableAgain=true;return;}tableBusy=true;
+ try{const list=(await fetchAllTasks()).sort((a,b)=>a.id-b.id);const {head,rows,widths}=tableData(list);
+  const blob=await buildXlsx(head,rows,i=>tState(list[i])==='closed'?3:2,widths);const path=encPath(CFG.folder+'/'+XLSX_NAME);
+  let res;for(let k=0;k<3;k++){try{res=await G(`/drives/${DRIVE}/root:/${path}:/content`,{method:'PUT',body:blob,headers:{'Content-Type':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}});break;}
+   catch(e){if((e.status===423||e.status===409)&&k<2){await sleep(15000);continue;}throw e;}}
+  try{localStorage.setItem('fl_table',JSON.stringify({t:isoNow(),url:res&&res.webUrl||''}));}catch(e){}xlsxInfo();return res;}
+ finally{tableBusy=false;if(tableAgain){tableAgain=false;queueTable(1000);}}}
+function xlsxInfo(){const el=$('xlsxInfo');if(!el)return;const c=J(localStorage.getItem('fl_table'),null);if(c&&c.t)el.innerHTML=`כל הדיווחים בקובץ אקסל אחד בתיקיית "דוחות ומעקב"; מתעדכן אוטומטית אחרי כל דיווח ועדכון, ומשימה שטופלה נצבעת בירוק. עדכון אחרון ממכשיר זה: ${fmtDate(c.t)}.`;}
 function tState(t){if(t.status===STATUS.closed)return 'closed';const t0=today0();if(t.due&&new Date(t.due)<t0)return 'late';if(t.nextFu&&new Date(t.nextFu)<t0)return 'late';
  if(t.status===STATUS.plan||!t.planAt)return 'plan';return t.status===STATUS.follow?'follow':'treat';}
 function lateWhy(t){const t0=today0();const w=[];if(t.status===STATUS.closed)return '';if(t.due&&new Date(t.due)<t0)w.push('יעד הטיפול עבר ('+fmtD(t.due)+')');if(t.nextFu&&new Date(t.nextFu)<t0)w.push('מועד מעקב עבר ('+fmtD(t.nextFu)+')');return w.join(' · ');}
@@ -917,7 +1000,7 @@ function mailHtml(t,intro,rows){const link=`${APP_URL}#task-${t.id}`;
  <p>${intro}</p><table style="border-collapse:collapse">${rows.filter(r=>r[1]!==undefined&&r[1]!==null&&r[1]!=='').map(r=>`<tr><td style="padding:3px 10px 3px 0;color:#5f6f7a;font-weight:bold;white-space:nowrap">${esc(r[0])}</td><td style="padding:3px 0">${esc(r[1])}</td></tr>`).join('')}</table>
  <p><a href="${link}" style="background:#0A699A;color:#fff;padding:8px 16px;border-radius:6px;text-decoration:none;display:inline-block">פתיחת המשימה ביומן השטח</a></p>
  <p style="color:#7a8a95;font-size:12px">הודעה אוטומטית מיומן השטח של רשות ניקוז ונחלים כרמל.</p></div>`;}
-function baseRows(t){return [['סוג ונושא',taskTitle(t)],['נחל',t.stream?'נחל '+t.stream:''],['רשות מקומית',t.muni],['גוש/חלקה',t.parcels],['דווח',`${fmtD(t.reportedAt)} · ${t.reporter}`],['תיאור',t.descr]];}
+function baseRows(t){return [['סוג ונושא',taskTitle(t)],['נחל',fullStream(t.stream)],['רשות מקומית',t.muni],['גוש/חלקה',t.parcels],['דווח',`${fmtD(t.reportedAt)} · ${t.reporter}`],['תיאור',t.descr]];}
 
 /* ================= outbox / sync ================= */
 let syncing=false;
@@ -943,7 +1026,7 @@ async function syncOpen(o){const s=o.snap;
  if(!o.mailed){const t=await reloadTask(id);await mail(NOTIFY.open,`אירוע חדש ${id}: ${taskTitle(t)} – ממתין לתכנון`,
    mailHtml(t,'נפתח אירוע חדש ביומן השטח. נדרש לקבוע לוח זמנים לטיפול או למעקב, גורם מבצע, עלות משוערת, דחיפות וחשיבות.',[...baseRows(t),['מיקום',`https://www.google.com/maps?q=${t.lat},${t.lon}`]]),
    blob.size<3e6?{name,b64:await blobToB64(blob)}:null);o.mailed=true;await DB.outPut(o);}
- return {id,blob,name,previews,M};}
+ queueTable();return {id,blob,name,previews,M};}
 async function syncClose(o){const c=o.snap;let t=TASKS.find(x=>x.id===c.taskId)||await reloadTask(c.taskId);
  const folder=t.folder||taskFolder(t.id,t.kindLabel,t.subject,t.reportedAt);const isClose=c.outcome==='close';
  const {pages}=await buildCloseReport(c,t);const {blob,previews}=await renderPdf(pages);$('rpt').innerHTML='';
@@ -1019,7 +1102,7 @@ function renderTasks(){const base=filtered({ignoreSt:true});const cnt={open:0,pl
  fillSel('fSubject',TASKS.filter(t=>!F.kind||t.kind===F.kind).map(t=>t.subject),'כל הנושאים');fillSel('fStream',TASKS.map(t=>t.stream),'כל הנחלים');fillSel('fContr',TASKS.map(t=>t.contr||t.exec),'כל הגורמים המבצעים');
  const list=sortTasks(filtered());
  $('tList').innerHTML=list.length?list.map(t=>{const s=tState(t),lw=lateWhy(t);return `<div class="tcard" data-id="${t.id}" style="border-right-color:${ST_COL[s]}"><div class="l1"><span class="id">${t.id}</span>${kindTag(t)}<span class="ttl">${esc(t.subject)}</span>${pill(t)}</div>
-  <div class="l2"><span>📅 ${fmtD(t.reportedAt)}</span>${t.stream?`<span>〰️ נחל ${esc(t.stream)}</span>`:''}${t.muni?`<span>📍 ${esc(t.muni)}</span>`:''}${t.urg?`<span>⚡ ${URG[t.urg]}</span>`:''}
+  <div class="l2"><span>📅 ${fmtD(t.reportedAt)}</span>${t.stream?`<span>〰️ ${esc(fullStream(t.stream))}</span>`:''}${t.muni?`<span>📍 ${esc(t.muni)}</span>`:''}${t.urg?`<span>⚡ ${URG[t.urg]}</span>`:''}
   ${t.due&&s!=='closed'?`<span>🎯 יעד ${fmtD(t.due)}</span>`:''}${t.nextFu&&s!=='closed'?`<span>👁 מעקב ${fmtD(t.nextFu)}</span>`:''}${t.contr||t.exec?`<span>👷 ${esc(t.contr||t.exec)}</span>`:''}${t.cost!=null?`<span>${fmtNIS(t.cost)}</span>`:''}
   ${s==='closed'?`<span>✅ נסגר ${fmtD(t.closedAt)}</span>`:''}${lw?`<span class="late">⚠️ ${esc(lw)}</span>`:''}</div></div>`;}).join(''):`<div class="card mut">${TASKS.length?'אין משימות שתואמות לסינון.':(ONLINE_MODE?'עדיין אין משימות במערכת. דיווח שטח חדש יוצר משימה.':'המשימות יוצגו לאחר הכניסה למערכת.')}</div>`;
  $('tList').querySelectorAll('.tcard').forEach(c=>c.onclick=()=>location.hash='task-'+c.dataset.id);
@@ -1039,7 +1122,7 @@ function taskLayer(t,onClick){const col=ST_COL[tState(t)];let l;
  if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:col,fillOpacity:1});
  else if(t.geomType==='line')l=L.polyline(t.coords,{color:col,weight:6,opacity:.9});else l=L.polygon(t.coords,{color:col,weight:3,fillOpacity:.3});
  if(onClick)l.on('click',onClick);return l;}
-function renderTMap(){if(!tmap){tmap=L.map('tmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(tmap);tLayer=L.featureGroup().addTo(tmap);}
+function renderTMap(){if(!tmap){tmap=L.map('tmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(tmap);const so=streamsOverlay(tmap).addTo(tmap);L.control.layers(null,{'נחלים (GovMap)':so},{position:'topleft'}).addTo(tmap);tLayer=L.featureGroup().addTo(tmap);}
  setTimeout(()=>tmap.invalidateSize(),60);tLayer.clearLayers();const list=filtered();
  list.forEach(t=>{if(!t.coords.length&&!t.lat)return;const l=taskLayer(t);l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · נחל '+esc(t.stream):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(tLayer);});
  if(list.length&&tLayer.getLayers().length)tmap.fitBounds(tLayer.getBounds(),{padding:[30,30],maxZoom:16});}
@@ -1057,7 +1140,7 @@ async function renderTask(id){let t=TASKS.find(x=>x.id===id);const main=$('taskM
   ${closed?`<div class="banner info" style="margin:8px 0 0">✅ נסגר ${fmtDate(t.closedAt)} · ${esc(t.closeType)}${t.closedBy?' · '+esc(t.closedBy):''}${t.closeNote?'<br>'+esc(t.closeNote):''}</div>`:''}</div>
  <div class="card"><div id="dmap"></div>
   <div class="row"><a class="btn wide" target="_blank" href="https://waze.com/ul?ll=${t.lat},${t.lon}&navigate=yes">🚗 Waze</a><a class="btn wide" target="_blank" href="https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lon}">🗺️ Google Maps</a></div>
-  <table class="dt" style="margin-top:8px">${[['נחל',t.stream?'נחל '+t.stream:''],['רשות מקומית',t.muni],['גוש/חלקה',t.parcels],['נ.צ. ITM',t.x?`X ${t.x} · Y ${t.y}`:''],['גיאומטריה',({point:'נקודה',line:'קו',polygon:'פוליגון'}[t.geomType]||'')+(t.measure?' · '+t.measure:'')],['חומרה',t.severity],['פרויקט',t.project],['תיאור',t.descr],['הערות המדווח',t.notes]].filter(r=>r[1]).map(r=>`<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table></div>
+  <table class="dt" style="margin-top:8px">${[['נחל',fullStream(t.stream)],['רשות מקומית',t.muni],['גוש/חלקה',t.parcels],['נ.צ. ITM',t.x?`X ${t.x} · Y ${t.y}`:''],['גיאומטריה',({point:'נקודה',line:'קו',polygon:'פוליגון'}[t.geomType]||'')+(t.measure?' · '+t.measure:'')],['חומרה',t.severity],['פרויקט',t.project],['תיאור',t.descr],['הערות המדווח',t.notes]].filter(r=>r[1]).map(r=>`<tr><td class="k">${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table></div>
  <div class="card" id="planCard"></div>
  <div class="card"><h2>מועדי מעקב</h2>${fuHtml}${!closed&&ONLINE_MODE?`<div class="row"><button class="btn wide" id="btnFuLog">👁 רישום ביצוע מעקב</button></div>`:''}</div>
  <div class="card"><h2>מסמכים ותמונות</h2><div class="docs">${t.openPdf?`<a href="${esc(t.openPdf)}" target="_blank">📄 דו"ח פתיחה</a>`:''}${t.closePdf?`<a href="${esc(t.closePdf)}" target="_blank">📄 דו"ח סיום טיפול</a>`:''}${(t.log||[]).filter(l=>/\|pdf:/.test(l.d)&&!/סיום/.test(l.a)).map(l=>`<a href="${esc(l.d.split('|pdf:')[1])}" target="_blank">📄 ${esc(l.a)} · ${fmtD(l.t)}</a>`).join('')}${t.folder?`<a href="${folderUrl(t.folder)}" target="_blank">📁 תיקיית המשימה ב-SharePoint</a>`:''}</div>
@@ -1070,7 +1153,7 @@ async function renderTask(id){let t=TASKS.find(x=>x.id===id);const main=$('taskM
   ${!closed?`<div class="mut" style="margin-top:6px">סגירת משימה מתאפשרת רק בהגשת דו"ח סיום טיפול (לפחות 2 תמונות), או בסגירה ידנית של המנכ"ל.</div>`:''}</div>`;
  $('tBack').onclick=()=>location.hash='tasks';
  if(dmap){dmap.remove();dmap=null;}
- dmap=L.map('dmap',{zoomControl:true}).setView([t.lat||32.6,t.lon||34.98],16);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(dmap);
+ dmap=L.map('dmap',{zoomControl:true}).setView([t.lat||32.6,t.lon||34.98],16);L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19}).addTo(dmap);streamsOverlay(dmap).addTo(dmap);
  if(t.coords.length){const l=taskLayer(t).addTo(dmap);if(t.coords.length>1)dmap.fitBounds(l.getBounds(),{padding:[20,20],maxZoom:18});}setTimeout(()=>dmap.invalidateSize(),80);
  renderPlan(t);
  if($('btnFuLog'))$('btnFuLog').onclick=()=>fuDialog(t);
@@ -1198,7 +1281,7 @@ async function buildCloseReport(c,t){const isClose=c.outcome==='close';const map
  const p=c.coords&&c.coords[0];const itm=p?toITM(p[0],p[1]):null;const tc=t.coords.length?centroidOf(t.coords):[t.lat,t.lon];
  B(`<div class="r-title">${isClose?'דו"ח סיום טיפול':'דו"ח ביצוע'}<span class="r-tag" style="background:${isClose?'#3d8b3d':'#7d5ba6'}">${isClose?'סגירה':'ביצוע חלקי'}</span></div><div class="r-sub">משימה מס' ${t.id} · ${esc(taskTitle(t))}</div>`);
  const rows=[['מועד הביצוע',fmtDate(c.when)],['מדווח',c.reporter||'—'],['המשימה',`${taskTitle(t)} · נפתחה ${fmtD(t.reportedAt)}${t.reporter?' ע"י '+t.reporter:''}`]];
- if(t.stream)rows.push(['נחל','נחל '+t.stream]);if(t.muni)rows.push(['רשות מקומית',t.muni]);if(t.parcels)rows.push(['גוש / חלקה',t.parcels]);
+ if(t.stream)rows.push(['נחל',fullStream(t.stream)]);if(t.muni)rows.push(['רשות מקומית',t.muni]);if(t.parcels)rows.push(['גוש / חלקה',t.parcels]);
  if(itm)rows.push(['נ.צ. הדיווח (ITM)',`X ${Math.round(itm.x)} · Y ${Math.round(itm.y)} · ${c.src}${c.acc?` ±${Math.round(c.acc)} מ'`:''} · ${fmtLen(distM(p,tc))} ממיקום המשימה`]);
  if(t.exec||t.contr)rows.push(['גורם מבצע',[t.exec,t.contr].filter(Boolean).join(' – ')]);if(t.cost!=null)rows.push(['עלות משוערת',fmtNIS(t.cost)]);
  if(t.due)rows.push(['יעד הטיפול',fmtD(t.due)+(isClose&&new Date(c.when)>new Date(t.due)?' (הושלם לאחר היעד)':'')]);
@@ -1217,7 +1300,7 @@ $('cMake').onclick=async()=>{const t=curTask;const miss=[];if(!C.coords)miss.pus
  try{await document.fonts.ready;const snap=JSON.parse(JSON.stringify(C));const o={id:Date.now(),type:'close',snap,created:isoNow()};await DB.outPut(o);let res=null,err=null;
   if(ONLINE_MODE&&navigator.onLine){try{res=await syncClose(o);await DB.outDel(o.id);}catch(e){err=e;console.error(e);}}
   if(!res){const {pages}=await buildCloseReport(snap,t);const r=await renderPdf(pages);$('rpt').innerHTML='';res={...r,id:null,name:`דוח טיפול - משימה ${t.id}.pdf`};}
-  lastReport={blob:res.blob,name:res.name,id:res.id?t.id:null,snap:{sub:t.subject,when:snap.when,autoText:snap.text,freeText:snap.free,reporter:snap.reporter},M:{t:{title:snap.outcome==='close'?'דו"ח סיום טיפול':'דו"ח ביצוע',label:t.kindLabel},stream:t.stream?'נחל '+t.stream:'',d:new Date(snap.when),muni:t.muni,itm:{x:t.x||0,y:t.y||0},c:[t.lat,t.lon],parcels:t.parcels}};
+  lastReport={blob:res.blob,name:res.name,id:res.id?t.id:null,snap:{sub:t.subject,when:snap.when,autoText:snap.text,freeText:snap.free,reporter:snap.reporter},M:{t:{title:snap.outcome==='close'?'דו"ח סיום טיפול':'דו"ח ביצוע',label:t.kindLabel},stream:fullStream(t.stream),d:new Date(snap.when),muni:t.muni,itm:{x:t.x||0,y:t.y||0},c:[t.lat,t.lon],parcels:t.parcels}};
   lastReport.meta=summaryMeta(lastReport.M,lastReport.snap);
   $('mdTitle').textContent=res.id?(snap.outcome==='close'?`משימה ${t.id} נסגרה`:`דו"ח הביצוע תויק במשימה ${t.id}`):'הדו"ח נשמר במכשיר';
   $('prevPages').innerHTML=res.previews.map(u=>`<img class="prev" src="${u}">`).join('');
@@ -1233,13 +1316,47 @@ function bkTable(rows,label){if(!rows.length)return '<div class="mut">אין נ�
  return `<table class="bk"><tr><th>${label}</th><th class="n">סה"כ</th><th class="n">פתוח</th><th class="n">איחור</th><th class="n">סגור</th><th class="n">עלות</th></tr>${rows.map(([k,a])=>`<tr><td>${esc(k)}<div style="height:5px;background:#0A699A;border-radius:3px;width:${Math.round(a.n/max*100)}%;margin-top:3px;opacity:.6"></div></td><td class="n"><b>${a.n}</b></td><td class="n">${a.open}</td><td class="n" style="${a.late?'color:var(--red);font-weight:700':''}">${a.late}</td><td class="n">${a.closed}</td><td class="n">${a.costN?fmtNIS(a.cost):''}</td></tr>`).join('')}</table>`;}
 function dashKpis(list){const k={n:list.length,open:0,plan:0,late:0,closed:0,cost:0,costOpen:0,onTime:0,closedDue:0};
  list.forEach(t=>{const s=tState(t);if(s==='closed'){k.closed++;if(t.due){k.closedDue++;if(new Date(t.closedAt)<=new Date(new Date(t.due).getTime()+864e5))k.onTime++;}}else k.open++;if(s==='plan')k.plan++;if(s==='late')k.late++;if(t.cost!=null){k.cost+=t.cost;if(s!=='closed')k.costOpen+=t.cost;}});return k;}
-function renderDash(){const list=dashList(),k=dashKpis(list);
+/* classification colours: one colour per "type – subject" among the tasks shown */
+const CLS_PAL=['#e6194b','#3cb44b','#4363d8','#f58231','#911eb4','#42d4f4','#f032e6','#bfef45','#ffe119','#469990','#9a6324','#800000','#aaffc3','#808000','#000075','#fabed4','#dcbeff','#a9a9a9'];
+function clsKey(t){return `${t.kindLabel} – ${t.subject}`;}
+function classColors(list){const ko={'עבודה':0,'ניטור':1,'מפגע':2};const keys=[...new Set(list.map(clsKey))].sort((a,b)=>{const ka=ko[a.split(' – ')[0]]??9,kb=ko[b.split(' – ')[0]]??9;return ka-kb||a.localeCompare(b,'he');});
+ const m={};keys.forEach((k,i)=>m[k]=CLS_PAL[i%CLS_PAL.length]);return m;}
+function openWithGeo(list){return list.filter(t=>tState(t)!=='closed'&&(t.coords.length||t.lat));}
+let cmap=null,cLayer=null;
+function renderCMap(list){if(!$('cmap'))return;if(!cmap){cmap=L.map('cmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(cmap);
+  const so=streamsOverlay(cmap);L.control.layers(null,{'נחלים (GovMap)':so},{position:'topleft'}).addTo(cmap);cLayer=L.featureGroup().addTo(cmap);}
+ setTimeout(()=>cmap.invalidateSize(),60);cLayer.clearLayers();const open=openWithGeo(list);const col=classColors(open);const cnt={};
+ open.forEach(t=>{const k=clsKey(t),c=col[k];cnt[k]=(cnt[k]||0)+1;let l;
+  if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:c,fillOpacity:1});
+  else if(t.geomType==='line')l=L.polyline(t.coords,{color:c,weight:6,opacity:.95});else l=L.polygon(t.coords,{color:c,weight:3,fillOpacity:.35});
+  l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · '+esc(fullStream(t.stream)):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(cLayer);});
+ $('cmapLegend').innerHTML=open.length?Object.keys(col).map(k=>`<span><i style="background:${col[k]}"></i>${esc(k)} (${cnt[k]})</span>`).join(''):'<span class="mut">אין משימות פתוחות להצגה.</span>';
+ if(open.length)cmap.fitBounds(cLayer.getBounds(),{padding:[30,30],maxZoom:16});}
+/* static image of all open tasks for the consolidated PDF */
+async function buildTasksMapImage(list,col){const W=1340,H=900;const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');ctx.fillStyle='#dfe7ec';ctx.fillRect(0,0,W,H);
+ const pts=[];list.forEach(t=>(t.coords.length?t.coords:[[t.lat,t.lon]]).forEach(p=>pts.push(p)));const lats=pts.map(p=>p[0]),lons=pts.map(p=>p[1]);let z=17;
+ for(z=17;z>=7;z--){const w=lonToX(Math.max(...lons),z)-lonToX(Math.min(...lons),z),h=latToY(Math.min(...lats),z)-latToY(Math.max(...lats),z);if(w<W*0.82&&h<H*0.82)break;}
+ const cx=(lonToX(Math.min(...lons),z)+lonToX(Math.max(...lons),z))/2,cy=(latToY(Math.min(...lats),z)+latToY(Math.max(...lats),z))/2;
+ await drawTiles(ctx,W,H,z,cx,cy,['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}','https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}']);
+ const P=p=>[lonToX(p[1],z)-cx+W/2,latToY(p[0],z)-cy+H/2];ctx.lineJoin='round';ctx.lineCap='round';
+ const order=list.slice().sort((a,b)=>({polygon:0,line:1,point:2}[a.geomType]||2)-({polygon:0,line:1,point:2}[b.geomType]||2));const labels=[];
+ order.forEach(t=>{const c=col[clsKey(t)],cs=t.coords.length?t.coords:[[t.lat,t.lon]];
+  if(t.geomType==='point'||cs.length<2){const [x,y]=P(cs[0]);ctx.beginPath();ctx.arc(x,y,13,0,Math.PI*2);ctx.fillStyle=c;ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=6;ctx.fill();ctx.shadowBlur=0;ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.stroke();labels.push([x+16,y-14,t.id]);}
+  else{ctx.beginPath();cs.forEach((p,i)=>{const [x,y]=P(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y);});if(t.geomType==='polygon'){ctx.closePath();ctx.globalAlpha=.35;ctx.fillStyle=c;ctx.fill();ctx.globalAlpha=1;}
+   ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=11;ctx.stroke();ctx.strokeStyle=c;ctx.lineWidth=6;ctx.stroke();const [x,y]=P(centroidOf(cs));labels.push([x+10,y-10,t.id]);}});
+ ctx.font='bold 19px Assistant, Arial';ctx.textAlign='left';labels.forEach(([x,y,id])=>{const w=ctx.measureText(String(id)).width+10;ctx.fillStyle='rgba(255,255,255,.9)';ctx.fillRect(x,y-17,w,23);ctx.fillStyle='#1d2a33';ctx.fillText(String(id),x+5,y);});
+ const GC=[(Math.min(...lats)+Math.max(...lats))/2,0];const mpp=156543.03392*Math.cos(GC[0]*Math.PI/180)/2**z;const nice=[50,100,200,250,500,1000,2000,5000,10000,20000,50000];let m=nice[0];for(const n of nice)if(n/mpp<=240)m=n;const px=m/mpp;
+ ctx.fillStyle='rgba(255,255,255,.88)';ctx.fillRect(18,H-58,px+30,42);ctx.fillStyle='#1d2a33';ctx.fillRect(33,H-30,px,7);ctx.font='bold 20px Assistant, Arial';ctx.textAlign='center';ctx.fillText(m>=1000?(m/1000)+' ק"מ':m+' מ\'',33+px/2,H-37);
+ ctx.save();ctx.translate(W-46,62);ctx.fillStyle='rgba(255,255,255,.88)';ctx.beginPath();ctx.arc(0,0,30,0,Math.PI*2);ctx.fill();ctx.fillStyle='#1d2a33';ctx.beginPath();ctx.moveTo(0,-22);ctx.lineTo(11,10);ctx.lineTo(0,4);ctx.lineTo(-11,10);ctx.closePath();ctx.fill();ctx.font='bold 17px Arial';ctx.textAlign='center';ctx.fillText('N',0,25);ctx.restore();
+ ctx.fillStyle='rgba(255,255,255,.75)';ctx.fillRect(W-200,H-24,200,24);ctx.fillStyle='#333';ctx.font='14px Arial';ctx.textAlign='right';ctx.fillText('Esri, Maxar, Earthstar Geographics',W-6,H-7);
+ return cv.toDataURL('image/jpeg',.88);}
+function renderDash(){const list=dashList(),k=dashKpis(list);renderCMap(list);
  $('dKpis').innerHTML=[[k.n,'סה"כ'],[k.open,'פתוחות'],[k.late,'באיחור','late'],[k.plan,'ממתין לתכנון'],[k.closed,'סגורות'],[k.closedDue?Math.round(k.onTime/k.closedDue*100)+'%':'—','נסגרו בזמן'],[fmtNIS(k.costOpen)||'₪0','עלות פתוחות'],[fmtNIS(k.cost)||'₪0','עלות כוללת']].map(([v,l,c])=>`<div class="kpi ${c&&k.late?'late':''}" style="cursor:default"><b style="font-size:${String(v).length>7?'17px':'24px'}">${v}</b><span>${l}</span></div>`).join('');
  const kindSt=agg(list,t=>t.kindLabel);$('bkKind').innerHTML=bkTable(kindSt,'סוג');
- $('bkSubj').innerHTML=bkTable(agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא');$('bkStream').innerHTML=bkTable(agg(list,t=>t.stream?'נחל '+t.stream:''),'נחל');
+ $('bkSubj').innerHTML=bkTable(agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא');$('bkStream').innerHTML=bkTable(agg(list,t=>fullStream(t.stream)),'נחל');
  $('bkContr').innerHTML=bkTable(agg(list,t=>t.contr||t.exec||'לא נקבע'),'גורם מבצע');
  $('bkMonth').innerHTML=bkTable(agg(list,t=>{const d=new Date(t.reportedAt);return `${d.getFullYear()}-${pad(d.getMonth()+1)}`;}).sort((a,b)=>a[0]<b[0]?1:-1),'חודש');
- renderBanners();gisInfo();}
+ renderBanners();gisInfo();xlsxInfo();}
 ['dFrom','dTo'].forEach(id=>$(id).addEventListener('input',renderDash));
 async function gisInfo(){const el=$('gisInfo');if(!ONLINE_MODE){el.textContent='הייצוא זמין לאחר הכניסה למערכת (אפשר גם להוריד בלבד).';return;}
  try{const r=await G(`/drives/${DRIVE}/root:/${encPath(CFG.gisFolder)}:/children?$select=name,lastModifiedDateTime&$top=200`);const last=(r.value||[]).map(i=>i.lastModifiedDateTime).sort().pop();
@@ -1249,11 +1366,14 @@ async function gisInfo(){const el=$('gisInfo');if(!ONLINE_MODE){el.textContent='
 $('btnDashPdf').onclick=async()=>{const b=$('btnDashPdf');b.disabled=true;b.innerHTML='<span class="spinner"></span> מפיק…';
  try{await document.fonts.ready;const list=sortTasks(dashList().slice());const k=dashKpis(list);const r=dashRange();const blocks=[];const B=(h,ds)=>{const d=document.createElement('div');d.innerHTML=h;Object.assign(d.dataset,ds||{});blocks.push(d);return d;};
   const rangeTxt=`${r.from?fmtD(r.from):'תחילת הרישום'} – ${r.to?fmtD(r.to):fmtD(new Date())}`;
-  const flt=[F.kind&&TYPES[F.kind].label,F.subject,F.stream&&'נחל '+F.stream,F.contr].filter(Boolean).join(' · ');
+  const flt=[F.kind&&TYPES[F.kind].label,F.subject,F.stream&&fullStream(F.stream),F.contr].filter(Boolean).join(' · ');
   B(`<div class="r-title">דו"ח מתכלל – משימות שטח</div><div class="r-sub">תקופה: ${esc(rangeTxt)}${flt?' · סינון: '+esc(flt):''} · הופק ${fmtDate(new Date())}${ME?' ע"י '+esc(ME.displayName):''}</div>`);
   B(`<div class="r-kpis">${[[k.n,'סה"כ משימות'],[k.open,'פתוחות'],[k.late,'באיחור'],[k.plan,'ממתין לתכנון'],[k.closed,'סגורות'],[k.closedDue?Math.round(k.onTime/k.closedDue*100)+'%':'—','נסגרו בזמן'],[fmtNIS(k.costOpen)||'₪0','עלות פתוחות']].map(([v,l])=>`<div class="r-kpi"><b>${v}</b><span>${l}</span></div>`).join('')}</div>`);
+  const openG=openWithGeo(list);if(openG.length){const col=classColors(openG);const cnt={};openG.forEach(t=>cnt[clsKey(t)]=(cnt[clsKey(t)]||0)+1);
+   B(`<div class="r-h">מפת המשימות הפתוחות לפי סיווג (${openG.length})</div>`);B(`<img class="r-map" src="${await buildTasksMapImage(openG,col)}">`);
+   B(`<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:2px 0 8px">${Object.keys(col).map(k=>`<span style="white-space:nowrap"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[k]};border:1px solid #fff;box-shadow:0 0 0 1px #999;vertical-align:-1px;margin-inline-end:4px"></i>${esc(k)} (${cnt[k]})</span>`).join('')}</div><div class="r-cap">המספרים במפה הם מספרי המשימות.</div>`);}
   const tbl=(rows,label)=>`<table class="rt"><tr><th>${label}</th><th>סה"כ</th><th>פתוחות</th><th>באיחור</th><th>סגורות</th><th>עלות משוערת</th></tr>${rows.map(([kk,a])=>`<tr><td>${esc(kk)}</td><td>${a.n}</td><td>${a.open}</td><td>${a.late}</td><td>${a.closed}</td><td>${a.costN?fmtNIS(a.cost):''}</td></tr>`).join('')}</table>`;
-  [['לפי סוג',agg(list,t=>t.kindLabel),'סוג'],['לפי נושא',agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא'],['לפי נחל',agg(list,t=>t.stream?'נחל '+t.stream:''),'נחל'],['לפי גורם מבצע',agg(list,t=>t.contr||t.exec||'לא נקבע'),'גורם מבצע']].forEach(([h,rows,l])=>{if(!rows.length)return;B(`<div class="r-h">${h}</div>`);B(tbl(rows,l));});
+  [['לפי סוג',agg(list,t=>t.kindLabel),'סוג'],['לפי נושא',agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא'],['לפי נחל',agg(list,t=>fullStream(t.stream)),'נחל'],['לפי גורם מבצע',agg(list,t=>t.contr||t.exec||'לא נקבע'),'גורם מבצע']].forEach(([h,rows,l])=>{if(!rows.length)return;B(`<div class="r-h">${h}</div>`);B(tbl(rows,l));});
   const late=list.filter(t=>tState(t)==='late');if(late.length){B(`<div class="r-h">משימות באיחור (${late.length})</div>`);B(`<table class="rt">${late.map(t=>`<tr><td style="width:40px">${t.id}</td><td>${esc(taskTitle(t))}${t.stream?' · נחל '+esc(t.stream):''}</td><td>${esc(lateWhy(t))}</td><td>${esc(t.contr||t.exec)}</td></tr>`).join('')}</table>`);}
   B(`<div class="r-h">פירוט המשימות (${list.length})</div>`);
   const cg=`<colgroup><col style="width:34px"><col style="width:58px"><col><col style="width:70px"><col style="width:64px"><col style="width:58px"><col style="width:82px"><col style="width:60px"></colgroup>`;
@@ -1263,6 +1383,10 @@ $('btnDashPdf').onclick=async()=>{const b=$('btnDashPdf');b.disabled=true;b.inne
   const name=`דוח מתכלל משימות שטח - ${dateInput(new Date())}.pdf`;savePdf(blob,name);
   if(ONLINE_MODE){try{await upload(CFG.folder+'/דוחות מתכללים',name,blob,'application/pdf');toast('הדו"ח הורד ונשמר גם ב"דוחות ומעקב/דוחות מתכללים"',4000);}catch(e){toast('הדו"ח הורד (השמירה בתיקייה נכשלה)',4000);}}else toast('הדו"ח הורד');}
  catch(e){console.error(e);toast('שגיאה: '+e.message,4500);}finally{b.disabled=false;b.innerHTML='📄 דו"ח מתכלל PDF';}};
+$('btnXlsxNow').onclick=async()=>{const b=$('btnXlsxNow');b.disabled=true;b.innerHTML='<span class="spinner"></span> מעדכן…';try{await refreshTable(true);toast('הטבלה המרוכזת עודכנה בשרפוינט');}catch(e){toast(e.status===423?'הקובץ נעול לעריכה כרגע; נסה שוב בעוד דקה':'העדכון נכשל: '+e.message,4500);}finally{b.disabled=false;b.innerHTML='🔄 עדכון עכשיו';}};
+$('btnXlsxOpen').onclick=async()=>{if(!ONLINE_MODE){toast('הטבלה זמינה לאחר הכניסה למערכת');return;}const w=window.open('','_blank');
+ try{let it;try{it=await G(`/drives/${DRIVE}/root:/${encPath(CFG.folder+'/'+XLSX_NAME)}?$select=webUrl`);}catch(e){if(e.status!==404)throw e;it=await refreshTable(true);}
+  if(w)w.location=it.webUrl;else location.href=it.webUrl;}catch(e){if(w)w.close();toast('לא ניתן לפתוח את הטבלה: '+e.message,4500);}};
 function csvRows(list){const H=['מספר','תאריך דיווח','מדווח','סוג','נושא','נחל','רשות מקומית','גוש/חלקה','X ITM','Y ITM','גיאומטריה','מידה','סטטוס','מצב','סיבת איחור','דחיפות','חשיבות','גורם מבצע','קבלן/מבצע','עלות משוערת','יעד טיפול','מעקב הבא','מעקבים שבוצעו','מעקבים מתוכננים','נקבע ע"י','תאריך תכנון','נסגר','סוג סגירה','נסגר ע"י','תיאור','דו"ח פתיחה','דו"ח סיום','קישור למשימה'];
  return [H,...list.map(t=>[t.id,fmtD(t.reportedAt),t.reporter,t.kindLabel,t.subject,t.stream,t.muni,t.parcels,t.x,t.y,t.geomType,t.measure,t.status,ST_LBL[tState(t)],lateWhy(t),URG[t.urg]||'',IMP[t.imp]||'',t.exec,t.contr,t.cost!=null?t.cost:'',fmtD(t.due),fmtD(t.nextFu),(t.fu||[]).filter(f=>f.done).length,(t.fu||[]).length,t.planBy,fmtD(t.planAt),fmtD(t.closedAt),t.closeType,t.closedBy,t.descr,t.openPdf,t.closePdf,`${APP_URL}#task-${t.id}`])];}
 $('btnCsv').onclick=()=>{const rows=csvRows(sortTasks(dashList().slice()));const csv='﻿'+rows.map(r=>r.map(v=>{v=v==null?'':String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',')).join('\r\n');
