@@ -798,7 +798,8 @@ const PEOPLE={eyal:{n:'אייל',e:'eyal@rncarmel.co.il',r:'ceo'},eitan:{n:'אי
  shirit:{n:'שירית',e:'shirit@rncarmel.co.il',r:'office'},eli:{n:'אלי',e:'eli@rncarmel.co.il',r:'finance'}};
 const ROLE_LBL={ceo:'מנכ"ל',pro:'גורם מקצועי',office:'לשכה',finance:'כספים',staff:'צוות'};
 const NOTIFY={open:['eitan','matan'],schedule:['eyal','shirit'],cost:['eli','shirit','eyal'],close:['eyal','shirit','eitan','matan']};
-const SCOPES=['User.Read','Sites.ReadWrite.All','Mail.Send'];
+const SCOPES=['User.Read','Sites.ReadWrite.All','Sites.Manage.All','Mail.Send'];
+let BOOT_ERR=null;
 const STATUS={plan:'ממתין לתכנון',treat:'בטיפול',follow:'במעקב',closed:'סגור'};
 const ST_LBL={plan:'ממתין לתכנון',treat:'בטיפול',follow:'במעקב',late:'באיחור',closed:'סגור'};
 const ST_COL={plan:'#d68910',treat:'#0A699A',follow:'#7d5ba6',late:'#c0392b',closed:'#3d8b3d'};
@@ -858,11 +859,12 @@ const LIST_COLS=[T_('Kind'),T_('Subject'),T_('Stream'),T_('Muni'),M_('Parcels'),
  T_('Reporter'),T_('ReporterEmail'),D_('ReportedAt'),T_('Status'),T_('Severity'),T_('Project'),N_('Urgency'),N_('Importance'),D_('DueDate'),M_('FollowUps'),D_('NextFollowUp'),
  T_('ExecType'),T_('Contractor'),N_('EstCost'),M_('PlanNote'),T_('PlanBy'),D_('PlanAt'),M_('Folder'),M_('OpenPdf'),M_('ClosePdf'),D_('ClosedAt'),T_('ClosedBy'),T_('CloseType'),M_('CloseNote'),M_('Log')];
 async function ensureList(){const r=await G(`/sites/${SITE}/lists?$select=id,displayName&$top=200`);let f=(r.value||[]).find(l=>l.displayName===CFG.list);
- if(!f){f=await G(`/sites/${SITE}/lists`,{method:'POST',json:{displayName:CFG.list,list:{template:'genericList'},columns:LIST_COLS}});return f.id;}
+ if(!f){try{f=await G(`/sites/${SITE}/lists`,{method:'POST',json:{displayName:CFG.list,list:{template:'genericList'},columns:LIST_COLS}});}catch(e){throw new Error('יצירת הרשימה "משימות שטח" ב-SharePoint נכשלה ('+e.message+'). '+(e.status===403?'חסרה לאפליקציה הרשאת Sites.Manage.All, או שלמשתמש אין הרשאת ניהול באתר.':''));}return f.id;}
  try{const cols=await G(`/sites/${SITE}/lists/${f.id}/columns?$select=name&$top=200`);const have=new Set((cols.value||[]).map(c=>c.name));
   for(const c of LIST_COLS)if(!have.has(c.name))await G(`/sites/${SITE}/lists/${f.id}/columns`,{method:'POST',json:c});}catch(e){console.warn('columns',e);}
  return f.id;}
-async function bootstrap(){
+async function bootstrap(){BOOT_ERR=null;try{await bootstrap0();}catch(e){BOOT_ERR=e.message;ONLINE_MODE=false;renderBanners();updateSyncDot();throw e;}}
+async function bootstrap0(){
  ME=await G('/me?$select=displayName,mail,userPrincipalName,jobTitle');
  const em=(ME.mail||ME.userPrincipalName||'').toLowerCase();const p=Object.values(PEOPLE).find(x=>x.e===em);ROLE=p?p.r:'staff';ME.email=em;
  if(!S.reporter){S.reporter=ME.displayName;$('reporter').value=S.reporter;saveDraft();}
@@ -1024,10 +1026,10 @@ function renderTasks(){const base=filtered({ignoreSt:true});const cnt={open:0,pl
  renderBanners();}
 function renderBanners(){const open=TASKS.filter(t=>tState(t)!=='closed');const late=open.filter(t=>tState(t)==='late').length,plan=open.filter(t=>tState(t)==='plan').length;let h='';
  if(!msalReady())h+=`<div class="banner warn">המערכת טרם חוברה ל-Microsoft 365. אפשר לדווח ולשתף; הדוחות נשמרים במכשיר ויועלו לאחר החיבור.</div>`;
- else if(!ONLINE_MODE)h+=`<div class="banner warn">אין חיבור למערכת כרגע — מוצגים נתונים שמורים.</div>`;
+ else if(!ONLINE_MODE)h+=`<div class="banner err">אין חיבור למערכת${BOOT_ERR?': '+esc(BOOT_ERR):' כרגע'}. הדוחות נשמרים במכשיר. נסה ⚙️ › רענן נתונים.</div>`;
  if(can.plan()&&plan)h+=`<div class="banner info">📌 ${plan} אירועים ממתינים לקביעת לוח זמנים, עלות וגורם מבצע.</div>`;
  if((ROLE==='ceo'||ROLE==='office'||ROLE==='pro')&&late)h+=`<div class="banner err">⚠️ ${late} משימות באיחור מול לוח הזמנים שנקבע.</div>`;
- $('tasksBanner').innerHTML=h;const b=$('tasksBadge');const n=(can.plan()?plan:0)+late;b.style.display=n?'':'none';b.textContent=n;}
+ $('tasksBanner').innerHTML=h;const rb=$('repBanner');if(rb){const show=msalReady()&&!ONLINE_MODE&&BOOT_ERR;rb.style.display=show?'':'none';rb.className='banner err';rb.innerHTML=show?`אין חיבור למערכת: ${esc(BOOT_ERR)}`:'';}const b=$('tasksBadge');const n=(can.plan()?plan:0)+late;b.style.display=n?'':'none';b.textContent=n;}
 ['fSearch','fKind','fSubject','fStream','fContr','fSort'].forEach(id=>$(id).addEventListener('input',()=>{F.q=$('fSearch').value;F.kind=$('fKind').value;F.subject=$('fSubject').value;F.stream=$('fStream').value;F.contr=$('fContr').value;F.sort=$('fSort').value;renderTasks();}));
 $('fReset').onclick=()=>{Object.assign(F,{q:'',kind:'',subject:'',stream:'',contr:'',sort:'new',st:'open'});['fSearch','fKind','fSubject','fStream','fContr'].forEach(id=>$(id).value='');$('fSort').value='new';renderTasks();};
 
@@ -1317,13 +1319,13 @@ function route(){const h=location.hash.slice(1)||'report';let v=h,arg=null;const
  if(v==='report')setTimeout(()=>map.invalidateSize(),60);if(v==='tasks')renderTasks();if(v==='map')renderTMap();if(v==='dash')renderDash();if(v==='task')renderTask(arg);if(v==='close')openClose(arg);}
 document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{location.hash=b.dataset.v;});
 window.addEventListener('hashchange',route);
-$('btnSettings').onclick=async()=>{$('setWho').innerHTML=ME?`<b>${esc(ME.displayName)}</b> · ${esc(ME.email)}<br>תפקיד במערכת: ${ROLE_LBL[ROLE]}`:(msalReady()?'לא מחובר':'המערכת טרם חוברה ל-Microsoft 365');$('setTo').value=settings.to;
+$('btnSettings').onclick=async()=>{$('setWho').innerHTML=(ME?`<b>${esc(ME.displayName)}</b> · ${esc(ME.email)}<br>תפקיד במערכת: ${ROLE_LBL[ROLE]}`:(msalReady()?'לא מחובר':'המערכת טרם חוברה ל-Microsoft 365'))+(BOOT_ERR?`<div style="color:var(--red);margin-top:6px">שגיאת חיבור: ${esc(BOOT_ERR)}</div>`:(ONLINE_MODE?'<div style="color:var(--green);margin-top:6px">✓ מחובר ל-SharePoint</div>':''));$('setTo').value=settings.to;
  const all=(await DB.outAll())||[];$('pendList').innerHTML=all.length?all.map(o=>`• ${o.type==='open'?'דיווח פתיחה':'דו"ח טיפול'} מ-${fmtDate(o.created)}${o.err?' — '+esc(o.err):''}`).join('<br>'):'אין דוחות ממתינים לשליחה.';
  $('btnLogout').style.display=ME&&!window.__MOCK__?'':'none';$('mdSettings').classList.add('open');};
 $('btnCloseSet').onclick=()=>$('mdSettings').classList.remove('open');
 $('btnSaveSet').onclick=()=>{settings.to=$('setTo').value.trim()||DEFAULT_TO;saveSettingsLS();$('mdSettings').classList.remove('open');toast('נשמר');};
-$('btnRefresh').onclick=async()=>{if(!ONLINE_MODE){toast('אין חיבור למערכת');return;}try{await loadTasks();toast('הנתונים עודכנו');}catch(e){toast('נכשל: '+e.message);}};
-$('btnSync').onclick=()=>{syncOutbox();$('mdSettings').classList.remove('open');};
+$('btnRefresh').onclick=async()=>{const b=$('btnRefresh');b.disabled=true;b.innerHTML='<span class="spinner"></span> מתחבר…';try{if(!ONLINE_MODE){try{localStorage.removeItem('fl_ids');}catch(e){}await bootstrap();toast('המערכת מחוברת');}else{await loadTasks();toast('הנתונים עודכנו');}}catch(e){toast('החיבור נכשל: '+e.message,8000);}finally{b.disabled=false;b.innerHTML='🔄 רענן נתונים';$('btnSettings').onclick();}};
+$('btnSync').onclick=()=>{if(!ONLINE_MODE){toast('אין חיבור למערכת'+(BOOT_ERR?': '+BOOT_ERR:'')+' — לחץ קודם על "רענן נתונים"',8000);return;}syncOutbox();$('mdSettings').classList.remove('open');};
 $('btnLogout').onclick=()=>{try{localStorage.removeItem('fl_ids');}catch(e){}PCA&&PCA.logoutRedirect({postLogoutRedirectUri:APP_URL});};
 $('btnLogin').onclick=()=>{$('gateMsg').textContent='מעביר לדף הכניסה של Microsoft…';PCA.loginRedirect({scopes:SCOPES,redirectStartPage:location.href,prompt:'select_account',domainHint:'rncarmel.co.il'}).catch(e=>$('gateMsg').textContent=e.message);};
 function hydrate(){renderType();renderAuto();renderLocBtns();drawGeom();renderLocInfo();renderStreamSel();renderPhotos();
@@ -1334,7 +1336,7 @@ function hydrate(){renderType();renderAuto();renderLocBtns();drawGeom();renderLo
  const y=new Date().getFullYear();$('dFrom').value=`${y}-01-01`;
  try{const c=await DB.get('tasks');if(Array.isArray(c))TASKS=c;}catch(e){}
  try{PCA=await initAuth();}catch(e){console.error(e);}
- if(PCA&&PCA.getActiveAccount()){try{await bootstrap();}catch(e){console.error(e);toast('אין חיבור למערכת: '+e.message,4500);}}
+ if(PCA&&PCA.getActiveAccount()){try{await bootstrap();}catch(e){console.error(e);toast('אין חיבור למערכת: '+e.message,8000);}}
  else if(PCA){$('gate').classList.add('open');}
  updateSyncDot();route();})();
 
