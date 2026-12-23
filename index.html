@@ -321,9 +321,10 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
 
 <!-- ============ VIEW: map ============ -->
 <div class="view" id="vMap"><main>
+  <div class="seg" id="tmapMode" style="margin-bottom:8px"><button data-m="cls" class="on">🎨 צבע לפי סוג ונושא</button><button data-m="st">⏱ צבע לפי סטטוס</button></div>
   <div id="tmap"></div>
-  <div class="legend"><span><i style="background:#d68910"></i>ממתין לתכנון</span><span><i style="background:#0A699A"></i>בטיפול</span><span><i style="background:#7d5ba6"></i>במעקב</span><span><i style="background:#c0392b"></i>באיחור</span><span><i style="background:#3d8b3d"></i>סגור</span></div>
-  <div class="mut" style="margin-top:6px">המפה מציגה את המשימות לפי הסינון שנבחר במסך המשימות.</div>
+  <div class="legend" id="tmapLegend"></div>
+  <div class="mut" style="margin-top:6px" id="tmapNote"></div>
 </main></div>
 
 <!-- ============ VIEW: dashboard / reports ============ -->
@@ -1135,13 +1136,19 @@ $('fReset').onclick=()=>{Object.assign(F,{q:'',kind:'',subject:'',stream:'',cont
 
 /* ================= tasks map ================= */
 let tmap=null,tLayer=null;
-function taskLayer(t,onClick){const col=ST_COL[tState(t)];let l;
+function taskLayer(t,onClick,color){const col=color||ST_COL[tState(t)];let l;
  if(t.geomType==='point'||t.coords.length<2)l=L.circleMarker(t.coords[0]||[t.lat,t.lon],{radius:9,color:'#fff',weight:2.5,fillColor:col,fillOpacity:1});
  else if(t.geomType==='line')l=L.polyline(t.coords,{color:col,weight:6,opacity:.9});else l=L.polygon(t.coords,{color:col,weight:3,fillOpacity:.3});
  if(onClick)l.on('click',onClick);return l;}
+let TMAP_MODE='cls';
+document.querySelectorAll('#tmapMode button').forEach(b=>b.onclick=()=>{TMAP_MODE=b.dataset.m;document.querySelectorAll('#tmapMode button').forEach(x=>x.classList.toggle('on',x===b));renderTMap();});
 function renderTMap(){if(!tmap){tmap=L.map('tmap').setView([32.6,34.98],11);L.layerGroup([L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Esri'}),L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:19})]).addTo(tmap);const so=streamsOverlay(tmap).addTo(tmap);L.control.layers(null,{'נחלי הרשות (GovMap)':so},{position:'topleft'}).addTo(tmap);tLayer=L.featureGroup().addTo(tmap);}
- setTimeout(()=>tmap.invalidateSize(),60);tLayer.clearLayers();const list=filtered();
- list.forEach(t=>{if(!t.coords.length&&!t.lat)return;const l=taskLayer(t);l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · נחל '+esc(t.stream):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(tLayer);});
+ setTimeout(()=>tmap.invalidateSize(),60);tLayer.clearLayers();const list=filtered();const geo=list.filter(t=>t.coords.length||t.lat);const col=classColors(geo);const cnt={};
+ const BND=`<span><i style="background:none;border:2px dashed #8e24aa;border-radius:2px;width:14px;height:8px"></i>גבול הרשות</span>`;
+ if(TMAP_MODE==='cls'){geo.forEach(t=>cnt[clsKey(t)]=(cnt[clsKey(t)]||0)+1);$('tmapLegend').innerHTML=(geo.length?Object.keys(col).map(k=>`<span><i style="background:${col[k]};box-shadow:0 0 0 1px #888"></i>${esc(k)} (${cnt[k]})</span>`).join(''):'<span class="mut">אין משימות להצגה.</span>')+BND;
+  $('tmapNote').textContent='מפגעים בגווני אדום, ניטור בגווני ירוק ועבודות בגווני צהוב וכתום; לכל נושא גוון משלו. המשימות מוצגות לפי הסינון שנבחר במסך המשימות.';}
+ else{$('tmapLegend').innerHTML=Object.entries({plan:'ממתין לתכנון',treat:'בטיפול',follow:'במעקב',late:'באיחור',closed:'סגור'}).map(([k,l])=>`<span><i style="background:${ST_COL[k]}"></i>${l}</span>`).join('')+BND;$('tmapNote').textContent='המשימות מוצגות לפי הסינון שנבחר במסך המשימות.';}
+ geo.forEach(t=>{const l=taskLayer(t,null,TMAP_MODE==='cls'?col[clsKey(t)]:null);l.bindPopup(`<div dir="rtl" style="font-family:Assistant;min-width:180px"><b>${t.id} · ${esc(taskTitle(t))}</b><br>${ST_LBL[tState(t)]}${t.stream?' · '+esc(fullStream(t.stream)):''}<br>${fmtD(t.reportedAt)}${t.due?' · יעד '+fmtD(t.due):''}<br><a href="#task-${t.id}">פתח משימה ←</a></div>`);l.addTo(tLayer);});
  if(list.length&&tLayer.getLayers().length)tmap.fitBounds(tLayer.getBounds(),{padding:[30,30],maxZoom:16});}
 
 /* ================= task detail ================= */
@@ -1258,7 +1265,7 @@ function cOptions(t){if(C.outcome==='partial')return CTPL.partial;const o=[...(C
 async function openClose(id){let t=TASKS.find(x=>x.id===id);if(!t&&ONLINE_MODE){try{t=await reloadTask(id);}catch(e){}}if(!t){toast('המשימה לא נמצאה');location.hash='tasks';return;}
  if(tState(t)==='closed'){toast('המשימה כבר סגורה');location.hash='task-'+id;return;}
  const saved=await DB.get('cdraft-'+id).catch(()=>null);C=saved&&saved.taskId===id?saved:newC(t);curTask=t;
- $('cHead').innerHTML=`<div style="font-weight:800;color:var(--blue);font-size:18px">דו"ח טיפול – משימה ${t.id}</div><div>${kindTag(t)} ${esc(t.subject)}${t.stream?' · נחל '+esc(t.stream):''}</div><div class="mut">${esc(t.descr).slice(0,180)}</div>`;
+ $('cHead').innerHTML=`<div style="font-weight:800;color:var(--blue);font-size:18px">דו"ח טיפול – משימה ${t.id}</div><div>${kindTag(t)} ${esc(t.subject)}${t.stream?' · '+esc(fullStream(t.stream)):''}</div><div class="mut">${esc(t.descr).slice(0,180)}</div>`;
  $('cWhen').value=C.when;$('cFree').value=C.free;renderC();}
 function saveC(){if(C)DB.set('cdraft-'+C.taskId,JSON.parse(JSON.stringify(C))).catch(()=>{});}
 function renderC(){const t=curTask;
@@ -1395,7 +1402,7 @@ $('btnDashPdf').onclick=async()=>{const b=$('btnDashPdf');b.disabled=true;b.inne
    B(`<div style="display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;margin:2px 0 8px">${Object.keys(col).map(k=>`<span style="white-space:nowrap"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${col[k]};border:1px solid #fff;box-shadow:0 0 0 1px #999;vertical-align:-1px;margin-inline-end:4px"></i>${esc(k)} (${cnt[k]})</span>`).join('')}<span style="white-space:nowrap"><i style="display:inline-block;width:16px;height:0;border-top:2.5px dashed #8e24aa;vertical-align:3px;margin-inline-end:4px"></i>גבול הרשות</span></div><div class="r-cap">מפגעים בגווני אדום, ניטור בגווני ירוק ועבודות בגווני צהוב. המספרים במפה הם מספרי המשימות.</div>`);}
   const tbl=(rows,label)=>`<table class="rt"><tr><th>${label}</th><th>סה"כ</th><th>פתוחות</th><th>באיחור</th><th>סגורות</th><th>עלות משוערת</th></tr>${rows.map(([kk,a])=>`<tr><td>${esc(kk)}</td><td>${a.n}</td><td>${a.open}</td><td>${a.late}</td><td>${a.closed}</td><td>${a.costN?fmtNIS(a.cost):''}</td></tr>`).join('')}</table>`;
   [['לפי סוג',agg(list,t=>t.kindLabel),'סוג'],['לפי נושא',agg(list,t=>`${t.kindLabel} – ${t.subject}`),'נושא'],['לפי נחל',agg(list,t=>fullStream(t.stream)),'נחל'],['לפי גורם מבצע',agg(list,t=>t.contr||t.exec||'לא נקבע'),'גורם מבצע']].forEach(([h,rows,l])=>{if(!rows.length)return;B(`<div class="r-h">${h}</div>`);B(tbl(rows,l));});
-  const late=list.filter(t=>tState(t)==='late');if(late.length){B(`<div class="r-h">משימות באיחור (${late.length})</div>`);B(`<table class="rt">${late.map(t=>`<tr><td style="width:40px">${t.id}</td><td>${esc(taskTitle(t))}${t.stream?' · נחל '+esc(t.stream):''}</td><td>${esc(lateWhy(t))}</td><td>${esc(t.contr||t.exec)}</td></tr>`).join('')}</table>`);}
+  const late=list.filter(t=>tState(t)==='late');if(late.length){B(`<div class="r-h">משימות באיחור (${late.length})</div>`);B(`<table class="rt">${late.map(t=>`<tr><td style="width:40px">${t.id}</td><td>${esc(taskTitle(t))}${t.stream?' · '+esc(fullStream(t.stream)):''}</td><td>${esc(lateWhy(t))}</td><td>${esc(t.contr||t.exec)}</td></tr>`).join('')}</table>`);}
   B(`<div class="r-h">פירוט המשימות (${list.length})</div>`);
   const cg=`<colgroup><col style="width:34px"><col style="width:58px"><col><col style="width:70px"><col style="width:64px"><col style="width:58px"><col style="width:82px"><col style="width:60px"></colgroup>`;
   B(`<table class="rt" style="table-layout:fixed">${cg}<tr><th>מס'</th><th>תאריך</th><th>סוג ונושא</th><th>נחל</th><th>סטטוס</th><th>יעד</th><th>גורם מבצע</th><th>עלות</th></tr></table>`,{head:'1'});
