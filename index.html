@@ -277,6 +277,13 @@ table.bk th{font-size:12.5px}table.bk td:first-child{width:44%}
     <button class="linkbtn" id="btnResetAuto" style="display:none">↺ בנה מחדש מהבחירות</button>
   </section>
 
+  <!-- monitoring outcome -->
+  <section class="card" id="secOutcome" style="display:none">
+    <h2>ממצא הניטור</h2>
+    <div class="seg" id="outSeg"><button data-o="follow" class="on">🔧 נדרש המשך טיפול</button><button data-o="none">✅ אין צורך בהמשך טיפול</button></div>
+    <div class="mut" id="outNote" style="margin-top:8px"></div>
+  </section>
+
   <!-- 5. free text -->
   <section class="card" id="secFree">
     <h2><span class="n">5</span>הערות המדווח<span class="mut" style="margin-inline-start:auto;font-weight:600">רשות</span></h2>
@@ -520,7 +527,7 @@ const EXTRAS = {
 
 /* ================= state ================= */
 const S = newState();
-function newState(){return {type:null,sub:null,geomType:'point',trackMode:'walk',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
+function newState(){return {noFollow:false,type:null,sub:null,geomType:'point',trackMode:'walk',coords:[],acc:null,src:null,lookup:{parcels:[],muni:[],streams:[]},stream:'',photos:[],tpl:[],extras:{},autoText:'',autoEdited:false,freeText:'',reporter:'',when:'',project:'',id:null};}
 let settings = loadSettings();
 function loadSettings(){try{return Object.assign({name:'',to:DEFAULT_TO},JSON.parse(localStorage.getItem('fl_settings')||'{}'))}catch(e){return {name:'',to:DEFAULT_TO}}}
 function saveSettingsLS(){try{localStorage.setItem('fl_settings',JSON.stringify(settings))}catch(e){}}
@@ -565,7 +572,13 @@ function applyGeomRule(){const np=noPolygon();const pb=document.querySelector('#
  const r=$('geomRule');if(r){r.style.display=np?'':'none';r.textContent=np?'במינים פולשים מסמנים נקודה (מוקד) או קו (רצועה לאורך הנחל) בלבד.':'';}
  if(np&&S.geomType==='polygon'){if(tracking)stopTrack();S.geomType='line';if(S.coords.length>=3){S.coords=[...S.coords,S.coords[0]];toast('הפוליגון הומר לקו – במינים פולשים אין סימון פוליגון',4000);}
   geomChanged();renderLocBtns();}}
-function renderType(){document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.t===S.type));
+/* a monitoring visit that finds nothing to treat is documented and closed in one step */
+function renderOutcome(){const show=S.type==='monitor';if(!show)S.noFollow=false;$('secOutcome').style.display=show?'':'none';
+ document.querySelectorAll('#outSeg button').forEach(b=>b.classList.toggle('on',(b.dataset.o==='none')===!!S.noFollow));
+ $('outNote').innerHTML=S.noFollow?'<b>המשימה תתועד ותיסגר מיד</b> – הדו"ח יתויק ב"דוחות ומעקב" ותישלח הודעה על סגירה. לא תיפתח משימה לתכנון.':'תיפתח משימה ותישלח הודעה לאיתן ולמתן לקביעת לוח זמנים לטיפול או למעקב.';
+ const b=$('btnMake');if(b&&!b.disabled)b.innerHTML=S.noFollow?'📄 הפק דו"ח וסגור (אין צורך בטיפול)':'📄 הפק דו"ח ופתח אירוע';}
+document.querySelectorAll('#outSeg button').forEach(b=>b.onclick=()=>{S.noFollow=b.dataset.o==='none';renderOutcome();saveDraft();});
+function renderType(){renderOutcome();document.querySelectorAll('.tbtn').forEach(b=>b.classList.toggle('on',b.dataset.t===S.type));
  const w=$('subWrap');if(!S.type){w.style.display='none';return;}w.style.display='';$('subLbl').textContent=TYPES[S.type].subLbl;
  $('subChips').innerHTML=Object.keys(TPL[S.type]).map(k=>`<button class="chip ${k===S.sub?'on':''}" data-k="${esc(k)}">${esc(k)}</button>`).join('');
  $('subChips').querySelectorAll('.chip').forEach(c=>c.onclick=()=>{if(S.sub!==c.dataset.k){S.sub=c.dataset.k;S.tpl=[0];S.autoEdited=false;}renderType();renderAuto();saveDraft();validate();});applyGeomRule();}
@@ -843,6 +856,7 @@ async function buildReport(R){const M=reportMeta(R);const host=$('rpt');host.inn
  B(`<img class="r-map" src="${mapUrl}"><div class="r-cap">מפת מיקום — ${esc(M.geo)}${M.measure?' · '+esc(M.measure):''}</div>`);
  B(`<div class="r-h">תיאור</div>`);
  (R.autoText||'').split(/\n+/).filter(Boolean).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));
+ if(R.type==='monitor'&&R.noFollow)B(`<div style="margin:8px 0;padding:8px 12px;border:2px solid #3d8b3d;background:#eaf5e6;border-radius:8px;font-size:15px;font-weight:700;color:#1e5e1e">ממצא הניטור: אין צורך בהמשך טיפול. המשימה תועדה ונסגרה במועד הדיווח.</div>`);
  if((R.freeText||'').trim()){B(`<div class="r-h">הערות המדווח</div>`);R.freeText.trim().split(/\n+/).forEach(p=>B(`<p class="r-p">${esc(p)}</p>`));}
  B(`<div class="r-h">תיעוד מצולם (${R.photos.length})</div>`);
  for(let i=0;i<R.photos.length;i+=2){const two=R.photos.slice(i,i+2);B(`<div class="r-photos">${two.map((p,j)=>{const tm=new Date(p.t);return `<div class="r-photo"><div class="im"><img src="${p.data}"></div><div class="c"><b>תמונה ${i+j+1}</b> · ${pad(tm.getDate())}/${pad(tm.getMonth()+1)} ${pad(tm.getHours())}:${pad(tm.getMinutes())}${p.cap?' · '+esc(p.cap):''}</div></div>`}).join('')}${two.length<2?'<div class="r-photo"></div>':''}</div>`);}
@@ -1032,15 +1046,21 @@ function openFields(s){const t=TYPES[s.type],c=centroidOf(s.coords),itm=toITM(c[
   GeomType:s.geomType,Geo:JSON.stringify({coords:s.coords.map(p=>[+p[0].toFixed(7),+p[1].toFixed(7)]),acc:s.acc?Math.round(s.acc):null,src:s.src||''}),
   ITMX:Math.round(itm.x),ITMY:Math.round(itm.y),Lat:+c[0].toFixed(6),Lon:+c[1].toFixed(6),Measure:measure,Descr:s.autoText||'',Notes:s.freeText||'',
   Reporter:s.reporter||'',ReporterEmail:ME?ME.email:'',ReportedAt:new Date(s.when||Date.now()).toISOString(),Status:STATUS.plan,Severity:sev,Project:s.project||'',
-  Log:JSON.stringify([{t:isoNow(),by:s.reporter||'',a:'האירוע נפתח',d:`${t.label} – ${s.sub}`}])};}
+  Log:JSON.stringify([{t:isoNow(),by:s.reporter||'',a:'האירוע נפתח',d:`${t.label} – ${s.sub}`}]),
+  ...(noFollowOf(s)?{Status:STATUS.closed,ClosedAt:new Date(s.when||Date.now()).toISOString(),ClosedBy:s.reporter||'',CloseType:'ניטור – אין צורך בהמשך טיפול',CloseNote:'דו"ח הניטור קבע שאין צורך בהמשך טיפול.',
+   Log:JSON.stringify([{t:isoNow(),by:s.reporter||'',a:'דו"ח ניטור – אין צורך בהמשך טיפול; המשימה תועדה ונסגרה',d:`${t.label} – ${s.sub}`}])}:{})};}
+function noFollowOf(s){return s.type==='monitor'&&!!s.noFollow;}
 async function syncOpen(o){const s=o.snap;
  if(!o.itemId){const it=await G(`/sites/${SITE}/lists/${LIST}/items`,{method:'POST',json:{fields:openFields(s)}});o.itemId=+it.id;await DB.outPut(o);}
  const id=o.itemId;s.id=String(id);const folder=taskFolder(id,TYPES[s.type].label,s.sub,s.when);
  const {pages,M}=await buildReport(s);const {blob,previews}=await renderPdf(pages);$('rpt').innerHTML='';
- const name=`דוח פתיחה - משימה ${id} - ${safeName(s.sub)}.pdf`;
+ const name=`${noFollowOf(s)?'דוח ניטור (נסגר)':'דוח פתיחה'} - משימה ${id} - ${safeName(s.sub)}.pdf`;
  if(!o.pdfUrl){const up=await upload(folder,name,blob,'application/pdf');o.pdfUrl=up&&up.webUrl||'';
   for(let i=0;i<s.photos.length;i++){await upload(folder,`תמונה ${i+1} - פתיחה.jpg`,dataUrlToBlob(s.photos[i].data),'image/jpeg');}
-  await G(`/sites/${SITE}/lists/${LIST}/items/${id}/fields`,{method:'PATCH',json:{Folder:folder,OpenPdf:o.pdfUrl}});await DB.outPut(o);}
+  await G(`/sites/${SITE}/lists/${LIST}/items/${id}/fields`,{method:'PATCH',json:Object.assign({Folder:folder,OpenPdf:o.pdfUrl},noFollowOf(s)?{ClosePdf:o.pdfUrl}:{})});await DB.outPut(o);}
+ if(!o.mailed&&noFollowOf(s)){const t=await reloadTask(id);await mail(NOTIFY.close,`דו"ח ניטור ${id}: ${taskTitle(t)} – אין צורך בהמשך טיפול, המשימה נסגרה`,
+   mailHtml(t,'התקבל דו"ח ניטור שקבע שאין צורך בהמשך טיפול. הממצא תועד והמשימה נסגרה.',[...baseRows(t),['מיקום',`https://www.google.com/maps?q=${t.lat},${t.lon}`]]),
+   blob.size<3e6?{name,b64:await blobToB64(blob)}:null);o.mailed=true;await DB.outPut(o);}
  if(!o.mailed){const t=await reloadTask(id);await mail(NOTIFY.open,`אירוע חדש ${id}: ${taskTitle(t)} – ממתין לתכנון`,
    mailHtml(t,'נפתח אירוע חדש ביומן השטח. נדרש לקבוע לוח זמנים לטיפול או למעקב, גורם מבצע, עלות משוערת, דחיפות וחשיבות.',[...baseRows(t),['מיקום',`https://www.google.com/maps?q=${t.lat},${t.lon}`]]),
    blob.size<3e6?{name,b64:await blobToB64(blob)}:null);o.mailed=true;await DB.outPut(o);}
@@ -1077,16 +1097,16 @@ $('btnMake').onclick=async()=>{const m=missing();if(m.length){toast('חסר: '+m
   if(ONLINE_MODE&&navigator.onLine){try{res=await syncOpen(o);await DB.outDel(o.id);}catch(e){err=e;console.error(e);}}
   if(!res){const {pages,M}=await buildReport(snap);const r=await renderPdf(pages);$('rpt').innerHTML='';res={...r,M,id:null,name:`דוח שטח - ${M.t.label} - ${safeName(snap.sub)} - ${M.id}.pdf`};}
   lastReport={blob:res.blob,name:res.name,id:res.id,snap,M:res.M||reportMeta(snap)};lastReport.meta=summaryMeta(lastReport.M,snap);
-  $('mdTitle').textContent=res.id?`אירוע ${res.id} נפתח במערכת`:'הדו"ח נשמר במכשיר';
+  const nf=noFollowOf(snap);$('mdTitle').textContent=res.id?(nf?`משימה ${res.id} תועדה ונסגרה`:`אירוע ${res.id} נפתח במערכת`):'הדו"ח נשמר במכשיר';
   $('prevPages').innerHTML=res.previews.map(u=>`<img class="prev" src="${u}">`).join('');
-  $('rptStatus').innerHTML=res.id?`<div class="status ok">✓ האירוע נשמר ברשימת המשימות, הדו"ח והתמונות תויקו ב"דוחות ומעקב", ונשלחה הודעה לאיתן ולמתן לקביעת לוח זמנים.</div>`
+  $('rptStatus').innerHTML=res.id?(nf?`<div class="status ok">✓ דו"ח הניטור נשמר ברשימת המשימות כמשימה סגורה ("אין צורך בהמשך טיפול"), הדו"ח והתמונות תויקו ב"דוחות ומעקב", ונשלחה הודעת סגירה.</div>`:`<div class="status ok">✓ האירוע נשמר ברשימת המשימות, הדו"ח והתמונות תויקו ב"דוחות ומעקב", ונשלחה הודעה לאיתן ולמתן לקביעת לוח זמנים.</div>`)
    :`<div class="status ${err?'err':'info'}">${err?'השליחה למערכת נכשלה ('+esc(err.message)+'). ':''}${ONLINE_MODE?'הדו"ח שמור במכשיר וייפתח במערכת אוטומטית כשתחזור קליטה.':'המערכת טרם חוברה ל-Microsoft 365 — הדו"ח שמור במכשיר.'}</div>`;
   $('btnGoTask').style.display=res.id?'':'none';
   $('shareHint').textContent=canShareFile()?'שיתוף הקובץ פותח את תפריט השיתוף של הטלפון — בחר WhatsApp או מייל.':'הדפדפן הזה לא מצרף קבצים לשיתוף: הקובץ יישמר בטלפון.';
   $('mdReport').classList.add('open');
   Object.assign(S,newState());S.reporter=ME?ME.displayName:settings.name;S.when=nowLocal();S.trackMode=snap.trackMode;hydrate();saveDraft();updateSyncDot();if(res.id)renderAll();}
  catch(e){console.error(e);toast('שגיאה בהפקת הדו"ח: '+e.message,4500);}
- finally{btn.disabled=false;btn.innerHTML='📄 הפק דו"ח ופתח אירוע';}};
+ finally{btn.disabled=false;renderOutcome();}};
 function summaryMeta(M,s){return {id:lastReport&&lastReport.id||M.id,date:fmtDate(s.when||M.d),type:M.t.label,subject:s.sub,reporter:s.reporter,stream:M.stream,muni:M.muni,itm_x:Math.round(M.itm.x),itm_y:Math.round(M.itm.y),lat:+M.c[0].toFixed(6),lon:+M.c[1].toFixed(6),parcels:M.parcels,description:s.autoText,notes:s.freeText||''};}
 function mailSubject(){const M=lastReport.M,s=lastReport.snap;return `${lastReport.id?'משימה '+lastReport.id+' – ':''}${M.t.title}: ${s.sub}${M.stream?' – '+M.stream:''} – ${fmtDate(s.when||M.d)}`;}
 function mailBody(){const m=lastReport.meta;const rows=[['תאריך',m.date],['מדווח',m.reporter],['סוג',m.type+' – '+m.subject],['נחל',m.stream],['רשות מקומית',m.muni],['נ.צ. ITM',`${m.itm_x} / ${m.itm_y}`],['גוש/חלקה',m.parcels],['תיאור',m.description],['הערות',m.notes]].filter(r=>r[1]);
